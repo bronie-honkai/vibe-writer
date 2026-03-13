@@ -1,0 +1,351 @@
+:root {
+    --vibe-width: 600px;
+    --vibe-height: 800px;
+    --vibe-z: 20000;
+    --vibe-radius: 12px;
+    --vibe-handle-height: 24px;
+}
+
+/* ======================================================
+ * Ö÷ÈÝÆ÷ (PC & Mobile Shared)
+ * ====================================================== */
+#vibe-modal {
+    position: fixed !important;
+    z-index: var(--vibe-z) !important;
+    display: none;
+    flex-direction: column;
+    pointer-events: auto;
+
+    /* Native Theme Integration */
+    background-color: var(--smart-theme-bg, rgba(30, 30, 30, 0.95));
+    color: var(--smart-theme-body-color, #ffffff);
+    border: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.1));
+    box-sizing: border-box;
+
+    /* Glassmorphism */
+    backdrop-filter: blur(var(--smart-theme-blur-strength, 10px));
+    -webkit-backdrop-filter: blur(var(--smart-theme-blur-strength, 10px));
+    
+    /* Animation & Stability */
+    transform: translateZ(0);
+    will-change: transform;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    overflow: hidden;
+}
+
+#vibe-modal.active {
+    display: flex;
+}
+
+/* ======================================================
+ * Header
+ * ====================================================== */
+.vibe-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 10px 14px;
+    background-color: var(--smart-theme-header-bg, rgba(40, 40, 40, 0.9));
+    border-bottom: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.1));
+    min-height: 50px;
+    user-select: none;
+}
+
+.vibe-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--smart-theme-header-color, #ffffff);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.vibe-close-btn {
+    background: none;
+    border: none;
+    font-size: 1.2rem;
+    color: var(--smart-theme-header-color, #ffffff);
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+}
+
+.vibe-close-btn:hover {
+    opacity: 1;
+}
+
+/* ======================================================
+ * Content Area
+ * ====================================================== */
+.vibe-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    overflow-y: auto;
+    background-color: transparent; /* Let container bg show through */
+}
+
+/* Settings Row */
+.vibe-settings-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 15px;
+    border-bottom: 1px dashed var(--smart-theme-border-color, rgba(255, 255, 255, 0.2));
+}
+
+.vibe-settings-flex {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.vibe-settings-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+/* Selects & Inputs */
+select.vibe-select, input.vibe-input-text {
+    background-color: var(--smart-theme-input-bg, rgba(0, 0, 0, 0.3));
+    color: var(--smart-theme-input-color, #ffffff);
+    border: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.2));
+    padding: 6px 10px;
+    border-radius: 4px;
+    outline: none;
+    font-family: inherit;
+    font-size: 0.9rem;
+}
+
+select.vibe-select:focus, input.vibe-input-text:focus {
+    border-color: var(--smart-theme-focus-color, #1976d2);
+}
+
+/* Range Slider */
+.vibe-slider {
+    flex: 1;
+    accent-color: var(--smart-theme-color, #1976d2);
+}
+
+/* Text Areas */
+.vibe-original-box, textarea.vibe-input, #vibe-diff-view {
+    font-size: 0.9rem;
+    padding: 10px;
+    color: var(--smart-theme-body-color, #ffffff);
+    background-color: var(--smart-theme-input-bg, rgba(0, 0, 0, 0.3));
+    border: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.2));
+    border-radius: 6px;
+    font-family: inherit;
+    line-height: 1.5;
+}
+
+.vibe-original-box {
+    max-height: 100px;
+    overflow-y: auto;
+    border-left: 3px solid var(--smart-theme-color, #1976d2);
+}
+
+textarea.vibe-input {
+    min-height: 80px;
+    max-height: 200px;
+    resize: vertical;
+}
+
+textarea.vibe-input:focus {
+    border-color: var(--smart-theme-focus-color, #1976d2);
+    outline: none;
+}
+
+#vibe-diff-view {
+    flex: 1;
+    white-space: pre-wrap;
+    overflow-y: auto;
+}
+
+/* ======================================================
+ * Footer
+ * ====================================================== */
+.vibe-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 14px;
+    background-color: var(--smart-theme-header-bg, rgba(40, 40, 40, 0.9));
+    border-top: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.1));
+}
+
+.vibe-btn {
+    padding: 8px 20px;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+#vibe-gen-btn {
+    background-color: var(--smart-theme-color, #1976d2);
+    color: #fff;
+}
+#vibe-gen-btn:hover {
+    filter: brightness(1.1);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+
+#vibe-apply-btn {
+    background-color: #2e7d32;
+    color: #fff;
+}
+#vibe-apply-btn:hover:not(:disabled) {
+    background-color: #388e3c;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+
+#vibe-apply-btn:disabled {
+    background-color: transparent;
+    border-color: var(--smart-theme-border-color, #555);
+    color: var(--smart-theme-border-color, #777);
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+/* ======================================================
+ * Resizer Handles
+ * ====================================================== */
+.vibe-resize-handle {
+    position: absolute;
+    z-index: 20001;
+    width: 16px;
+    height: 16px;
+    background: transparent;
+}
+.vibe-resize-br {
+    bottom: 0;
+    right: 0;
+    cursor: nwse-resize;
+}
+.vibe-resize-br::after {
+    content: '';
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-right: 2px solid var(--smart-theme-border-color, #888);
+    border-bottom: 2px solid var(--smart-theme-border-color, #888);
+}
+
+/* ======================================================
+ * Responsive
+ * ====================================================== */
+@media (min-width: 768px) {
+    #vibe-modal {
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) translateZ(0);
+        width: 500px;
+        height: 700px;
+        border-radius: var(--vibe-radius);
+        resize: both;
+    }
+}
+
+@media (max-width: 767px) {
+    #vibe-modal {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 80vh;
+        border-radius: var(--vibe-radius) var(--vibe-radius) 0 0;
+        border-bottom: none;
+        transform: none;
+    }
+    
+    .vibe-mobile-handle {
+        display: flex;
+        justify-content: center;
+        padding: 8px;
+        background-color: var(--smart-theme-header-bg);
+    }
+    .vibe-mobile-handle::after {
+        content: "";
+        width: 40px;
+        height: 4px;
+        border-radius: 4px;
+        background-color: var(--smart-theme-border-color, #666);
+    }
+}
+
+/* ======================================================
+ * Float Button (Trigger)
+ * ====================================================== */
+#vibe-float-btn {
+    display: none;
+    position: fixed;
+    z-index: 20001;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+
+    /* Theme Colors */
+    background: var(--smart-theme-color, #1976d2);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+#vibe-float-btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* ======================================================
+ * Extension Settings Panel (Native ST Alignment)
+ * ====================================================== */
+.vibe-writer-settings {
+    margin-bottom: 8px;
+}
+.vibe-writer-settings .inline-drawer-content {
+    padding: 10px 5px;
+}
+.vibe-writer-settings .setting_item {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    padding: 8px 10px;
+}
+.vibe-writer-settings .settings_label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.vibe-writer-settings .vibe-hint {
+    display: block;
+    opacity: 0.5;
+    font-size: 0.8rem;
+    margin-top: 4px;
+}
+.vibe-writer-settings .vibe-flex-container {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.vibe-writer-settings .vibe-flex1 {
+    flex: 1;
+}
+.vibe-writer-settings .inline-drawer-icon.up {
+    transform: rotate(180deg);
+}
+#vibe-diff-view, #vibe-diff-view-mobile { resize: vertical !important; min-height: 100px !important; flex: 1; }

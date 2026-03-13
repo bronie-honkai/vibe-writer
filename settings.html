@@ -1,0 +1,98 @@
+<div id="vibe-writer-settings" class="extension_settings">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>Vibe Writer</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <!-- 预设选择 -->
+            <div class="vibe-settings-block">
+                <label for="vibe_preset_select">
+                    <i class="fa-solid fa-sliders"></i> 当前预设
+                </label>
+                <div class="flex-container">
+                    <select id="vibe_preset_select" class="text_pole flex1">
+                        <option value="default" selected>默认重写预设</option>
+                    </select>
+                    <div id="vibe_preset_import" class="menu_button" title="导入预设">
+                        <i class="fa-solid fa-file-import"></i>
+                    </div>
+                    <div id="vibe_preset_export" class="menu_button" title="导出预设">
+                        <i class="fa-solid fa-file-export"></i>
+                    </div>
+                </div>
+                <small class="hint">API 设置和模型完全跟随酒馆当前预设</small>
+            </div>
+
+            <!-- System Prompt 预览/编辑 -->
+            <div class="vibe-settings-block">
+                <label>
+                    <i class="fa-solid fa-scroll"></i> 系统提示词
+                    <span id="vibe_toggle_sysprompt" class="menu_button menu_button_icon" title="展开/收起">
+                        <i class="fa-solid fa-eye"></i>
+                    </span>
+                </label>
+                <textarea id="vibe_system_prompt" class="text_pole textarea_compact" rows="4" style="display:none;"></textarea>
+            </div>
+
+            <!-- 输出正则过滤 -->
+            <div class="vibe-settings-block">
+                <label>
+                    <i class="fa-solid fa-filter"></i> 输出正则过滤
+                    <label class="checkbox_label" style="margin-left:auto;font-weight:normal;">
+                        <input type="checkbox" id="vibe_regex_enabled">
+                        <span>启用</span>
+                    </label>
+                </label>
+                <small class="hint">对生成结果执行正则替换，可用于剥离 &lt;think&gt; 思维链等内容</small>
+                <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+                    <div>
+                        <label style="font-size:0.85em;opacity:0.7;">正则表达式 (含 /pattern/flags)</label>
+                        <input type="text" id="vibe_regex_pattern" class="text_pole" placeholder="/&lt;think&gt;[\s\S]*?&lt;\/think&gt;\n*/gi">
+                    </div>
+                    <div>
+                        <label style="font-size:0.85em;opacity:0.7;">替换为</label>
+                        <input type="text" id="vibe_regex_replacement" class="text_pole" placeholder="留空表示删除匹配内容">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 保存按钮 -->
+            <div class="vibe-settings-block">
+                <div id="vibe_save_settings" class="menu_button menu_button_icon">
+                    <i class="fa-solid fa-floppy-disk"></i> 保存设置
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+#vibe-writer-settings .vibe-settings-block {
+    margin-bottom: 12px;
+}
+#vibe-writer-settings .vibe-settings-block label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+#vibe-writer-settings .vibe-settings-block .hint {
+    display: block;
+    opacity: 0.6;
+    font-size: 0.8em;
+    margin-top: 2px;
+}
+#vibe-writer-settings .flex-container {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+#vibe-writer-settings .flex1 {
+    flex: 1;
+}
+#vibe-writer-settings .menu_button {
+    padding: 6px 10px;
+}
+</style>
