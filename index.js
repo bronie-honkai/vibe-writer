@@ -50,27 +50,37 @@ const initVibeUI = () => {
 
             <!-- 内容区 -->
             <div class="vibe-content">
-                <!-- 上下文控制 -->
-                <div class="vibe-settings-row" title="包含前后文参考的字符范围 (字符数)">
-                    <i class="fa-solid fa-layer-group"></i>
-                    <span>参考字数: <span id="vibe-ctx-count">1000</span> 字</span>
-                    <input type="range" id="vibe-ctx-slider" class="vibe-slider" min="100" max="5000" value="1000" step="50">
-                    <input type="number" id="vibe-ctx-number" min="100" max="5000" value="1000" style="width:90px;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                <!-- 顶层常驻信息：字数统计与设置开关 -->
+                <div class="vibe-infobar" style="display:flex;align-items:center;padding:0 4px 8px;font-size:0.9em;opacity:0.9;">
+                    <div style="flex:1;">
+                        已选: <strong id="vibe-selected-count">0</strong> | 
+                        输出: <strong id="vibe-output-count">0</strong>
+                    </div>
+                    <div id="vibe-toggle-settings" style="cursor:pointer;padding:4px 8px;border-radius:4px;background:rgba(255,255,255,0.05);" title="调整字数参数">
+                        <i class="fa-solid fa-gear"></i> 参数
+                    </div>
+                </div>
+
+                <!-- 可折叠设置面板 -->
+                <div id="vibe-settings-drawer" style="display:none;padding:10px;margin-bottom:10px;border-radius:8px;background:rgba(0,0,0,0.15);border:1px solid rgba(255,255,255,0.1);">
+                    <div class="vibe-compact-controls" style="display:flex;flex-direction:column;gap:10px;">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <label style="width:50px;">参考:</label>
+                            <input type="number" id="vibe-ctx-number" value="1000" style="flex:1;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <label style="width:50px;">下限:</label>
+                            <input type="number" id="vibe-out-min" value="0" style="flex:1;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <label style="width:50px;">上限:</label>
+                            <input type="number" id="vibe-out-max" value="0" style="flex:1;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                        </div>
+                    </div>
                 </div>
 
                 <div class="vibe-original-box" id="vibe-preview-text">...</div>
 
-                <div class="vibe-selection-row" style="display:flex;align-items:center;gap:10px;">
-                    <span>已选字符: <strong id="vibe-selected-count">0</strong></span>
-                    <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                        <label style="opacity:0.8">输出长度:</label>
-                        <input type="number" id="vibe-out-min" min="1" value="0" style="width:70px;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
-                        <span style="opacity:0.8">-</span>
-                        <input type="number" id="vibe-out-max" min="1" value="0" style="width:70px;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
-                        <span style="opacity:0.8">字</span>
-                        <span style="margin-left:8px;opacity:0.8">输出实际: <strong id="vibe-output-count">0</strong></span>
-                    </div>
-                </div>
 
                 <textarea id="vibe-input" class="vibe-input" placeholder="输入指令 (例: '描写得更生动一点' / '改为心理活动')"></textarea>
 
@@ -108,28 +118,28 @@ const initVibeUI = () => {
                 <button class="vibe-close-btn" id="vibe-close-mobile">×</button>
             </div>
             <div class="vibe-content">
-                <div class="vibe-settings-row" title="包含前后文参考的字符范围 (字符数)">
-                    <i class="fa-solid fa-layer-group"></i>
-                    <span>参考字数: <span id="vibe-ctx-count-mobile">1000</span> 字</span>
-                    <input type="range" id="vibe-ctx-slider-mobile" class="vibe-slider" min="100" max="5000" value="1000" step="50">
-                    <input type="number" id="vibe-ctx-number-mobile" min="100" max="5000" value="1000" style="width:90px;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                <div class="vibe-infobar" style="display:flex;align-items:center;padding-bottom:8px;font-size:0.9em;opacity:0.9;">
+                    <div style="flex:1;">
+                        已选: <strong id="vibe-selected-count-mobile">0</strong> | 
+                        输出: <strong id="vibe-output-count-mobile">0</strong>
+                    </div>
+                    <div id="vibe-toggle-settings-mobile" style="cursor:pointer;padding:4px 8px;border-radius:4px;background:rgba(255,255,255,0.05);">
+                        <i class="fa-solid fa-gear"></i>
+                    </div>
+                </div>
+
+                <div id="vibe-settings-drawer-mobile" style="display:none;padding:8px;margin-bottom:8px;border-radius:6px;background:rgba(0,0,0,0.15);border:1px solid rgba(255,255,255,0.1);">
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:0.85em;">
+                        <div>参考: <input type="number" id="vibe-ctx-number-mobile" value="1000" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
+                        <div>下限: <input type="number" id="vibe-out-min-mobile" value="0" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
+                        <div>上限: <input type="number" id="vibe-out-max-mobile" value="0" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
+                    </div>
                 </div>
 
                 <div class="vibe-original-box" id="vibe-preview-text-mobile">...</div>
 
-                <div class="vibe-selection-row" style="display:flex;align-items:center;gap:10px;">
-                    <span>已选字符: <strong id="vibe-selected-count-mobile">0</strong></span>
-                    <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
-                        <label style="opacity:0.8">输出长度:</label>
-                        <input type="number" id="vibe-out-min-mobile" min="1" value="0" style="width:70px;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
-                        <span style="opacity:0.8">-</span>
-                        <input type="number" id="vibe-out-max-mobile" min="1" value="0" style="width:70px;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
-                        <span style="opacity:0.8">字</span>
-                        <span style="margin-left:8px;opacity:0.8">输出实际: <strong id="vibe-output-count-mobile">0</strong></span>
-                    </div>
-                </div>
 
-                <textarea id="vibe-input-mobile" class="vibe-input" placeholder="输入指令 (例: '描写得更生动一点' / '改为心理活动')"></textarea>
+                <textarea id="vibe-input-mobile" class="vibe-input" placeholder="输入指令 (例: '描写得更生动一点')"></textarea>
 
                 <textarea id="vibe-diff-view-mobile" class="vibe-input" placeholder="等待生成内容..."></textarea>
             </div>
@@ -163,47 +173,31 @@ const bindInteractions = (btn, modal) => {
         modal.removeClass('active');
     });
 
-    // 滑块实时显示
-    const $ctxSlider = modal.find("#vibe-ctx-slider");
+    // 联动同步与可折叠菜单逻辑
+    modal.find("#vibe-toggle-settings").on("click", function() {
+        modal.find("#vibe-settings-drawer").slideToggle(200);
+        $(this).toggleClass('active');
+    });
+
     const $ctxNumber = modal.find("#vibe-ctx-number");
-    const $ctxCount = modal.find("#vibe-ctx-count");
     const $outMin = modal.find('#vibe-out-min');
     const $outMax = modal.find('#vibe-out-max');
-    const $selectedCount = modal.find('#vibe-selected-count');
-    const $outputCount = modal.find('#vibe-output-count');
 
-    const syncCtxUI = (val) => {
-        $ctxCount.text(val);
-        $ctxSlider.val(val);
-        $ctxNumber.val(val);
-    };
+    $ctxNumber.on("input", function () { });
+    $outMin.on('input', function () { });
+    $outMax.on('input', function () { });
 
-    $ctxSlider.on("input", function () { syncCtxUI(this.value); });
-    $ctxNumber.on("input", function () {
-        let v = parseInt(this.value) || 100;
-        if (v < 100) v = 100;
-        if (v > 5000) v = 5000;
-        syncCtxUI(v);
+    // 监听输出框变化，允许手动编辑后直接应用
+    const $diffView = modal.find('#vibe-diff-view');
+    const $applyBtn = modal.find('#vibe-apply-btn');
+    $diffView.on('input', function() {
+        // 始终允许应用（空内容即为快速删除）
+        $applyBtn.prop('disabled', false);
     });
 
-    // 输出长度输入联动（保证 min <= max）
-    const syncOutRange = (min, max) => {
-        if (min > max) { const t = min; min = max; max = t; }
-        $outMin.val(min);
-        $outMax.val(max);
-    };
-    $outMin.on('input', function () {
-        let mi = parseInt(this.value) || 0;
-        let ma = parseInt($outMax.val()) || 0;
-        if (mi < 1) mi = 1;
-        syncOutRange(mi, ma);
-    });
-    $outMax.on('input', function () {
-        let ma = parseInt(this.value) || 0;
-        let mi = parseInt($outMin.val()) || 0;
-        if (ma < 1) ma = 1;
-        syncOutRange(mi, ma);
-    });
+
+
+
 
     // 划词监听 - 即使模态打开也更新预览
     document.addEventListener("selectionchange", () => {
@@ -333,23 +327,29 @@ const bindInteractions = (btn, modal) => {
             mobileModal.removeClass('active');
         });
 
-        // 同步滑块与数字输入（移动端）
-        const $m_ctxSlider = mobileModal.find('#vibe-ctx-slider-mobile');
-        const $m_ctxNumber = mobileModal.find('#vibe-ctx-number-mobile');
-        const $m_ctxCount = mobileModal.find('#vibe-ctx-count-mobile');
-
-        const syncCtxUIMobile = (val) => {
-            $m_ctxCount.text(val);
-            $m_ctxSlider.val(val);
-            $m_ctxNumber.val(val);
-        };
-        $m_ctxSlider.on('input', function () { syncCtxUIMobile(this.value); });
-        $m_ctxNumber.on('input', function () {
-            let v = parseInt(this.value) || 100;
-            if (v < 100) v = 100;
-            if (v > 5000) v = 5000;
-            syncCtxUIMobile(v);
+        mobileModal.find('#vibe-toggle-settings-mobile').on('click', function() {
+            mobileModal.find('#vibe-settings-drawer-mobile').slideToggle(200);
         });
+
+        const $m_ctxNumber = mobileModal.find('#vibe-ctx-number-mobile');
+
+        const $m_outMin = mobileModal.find('#vibe-out-min-mobile');
+        const $m_outMax = mobileModal.find('#vibe-out-max-mobile');
+
+        const $m_diffView = mobileModal.find('#vibe-diff-view-mobile');
+        const $m_applyBtn = mobileModal.find('#vibe-apply-btn-mobile');
+
+        $m_diffView.on('input', function() {
+            // 始终允许应用（空内容即为快速删除）
+            $m_applyBtn.prop('disabled', false);
+        });
+
+
+
+        $m_ctxNumber.on('input', function () { });
+        $m_outMin.on('input', function () { });
+        $m_outMax.on('input', function () { });
+
 
         // 生成与应用（移动端）
         $(document).off('click.vibe', '#vibe-gen-btn-mobile').on('click.vibe', '#vibe-gen-btn-mobile', async function (e) {
@@ -374,18 +374,21 @@ const bindInteractions = (btn, modal) => {
     const isInteractiveElement = (el) => {
         if (!el) return false;
         const tag = el.tagName.toUpperCase();
-        if (['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT', 'OPTION'].includes(tag)) return true;
+        if (['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT', 'OPTION', 'LABEL'].includes(tag)) return true;
         if (el.type === 'range') return true;
         if (el.classList && (el.classList.contains('vibe-resize-handle') || el.classList.contains('vibe-close-btn'))) return true;
-        // 检查父级是否为按钮（如按钮内的图标）
-        if (el.closest && el.closest('button, .vibe-btn, .vibe-close-btn, .vibe-resize-handle')) return true;
+        // 检查父级是否为交互元素
+        if (el.closest && el.closest('button, .vibe-btn, .vibe-close-btn, .vibe-resize-handle, input, textarea')) return true;
         return false;
     };
+
 
     // 整个模态框区域均可拖拽（排除交互元素）
     modalEl.addEventListener('mousedown', (e) => {
         if (window.innerWidth < 768) return; // 手机端禁用拖拽
-        if (isInteractiveElement(e.target)) return; // 跳过交互元素
+        if (isInteractiveElement(e.target)) return;
+        if (cornerResizeState && cornerResizeState.isResizing) return;
+ // 跳过交互元素
 
         isDragging = true;
         startX = e.clientX;
@@ -401,9 +404,10 @@ const bindInteractions = (btn, modal) => {
         modalEl.style.left = initialLeft + "px";
         modalEl.style.top = initialTop + "px";
 
-        document.onmousemove = onDrag;
-        document.onmouseup = stopDrag;
-    });
+        window.addEventListener('mousemove', onDrag, { capture: true });
+        window.addEventListener('mouseup', stopDrag, { capture: true });
+    }, { capture: true });
+
 
     // 允许顶部的白色横条也触发拖拽（桌面鼠标 & 触摸支持）
     const mobileHandleEl = document.getElementById("vibe-mobile-resize") || document.getElementById("vibe-mobile-resize-mobile");
@@ -447,22 +451,26 @@ const bindInteractions = (btn, modal) => {
         const dy = e.clientY - startY;
         let newLeft = initialLeft + dx;
         let newTop = initialTop + dy;
-        // 边界限制：至少 100px 保留在视口内
-        const w = modalEl.offsetWidth;
-        const h = modalEl.offsetHeight;
-        newLeft = Math.max(100 - w, Math.min(newLeft, window.innerWidth - 100));
-        newTop = Math.max(100 - h, Math.min(newTop, window.innerHeight - 100));
+
+        // 边界限制：确保标题栏在视口内
+        const viewportW = window.innerWidth;
+        const viewportH = window.innerHeight;
+        const modalW = modalEl.offsetWidth;
+
+        newLeft = Math.max(-modalW + 50, Math.min(newLeft, viewportW - 50));
+        newTop = Math.max(0, Math.min(newTop, viewportH - 40));
+
         modalEl.style.left = `${newLeft}px`;
         modalEl.style.top = `${newTop}px`;
     }
 
+
     function stopDrag() {
         isDragging = false;
-        document.onmousemove = null;
-        document.onmouseup = null;
-        document.ontouchmove = null;
-        document.ontouchend = null;
+        window.removeEventListener('mousemove', onDrag, { capture: true });
+        window.removeEventListener('mouseup', stopDrag, { capture: true });
     }
+
 
     // --- 3. 四角拉伸功能 (Corner Resize) ---
     let cornerResizeState = {
@@ -485,14 +493,16 @@ const bindInteractions = (btn, modal) => {
         ];
 
         corners.forEach(({ selector, dir }) => {
-            const handle = document.querySelector(selector);
+            const handle = modalEl.querySelector(selector);
             if (!handle) return;
 
             handle.onmousedown = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (window.innerWidth < 768) return; // 移动端禁用
+                e.stopImmediatePropagation();
+                if (window.innerWidth < 768) return;
 
+                isDragging = false; 
                 cornerResizeState.isResizing = true;
                 cornerResizeState.direction = dir;
                 cornerResizeState.startX = e.clientX;
@@ -504,15 +514,15 @@ const bindInteractions = (btn, modal) => {
                 cornerResizeState.initialLeft = rect.left;
                 cornerResizeState.initialTop = rect.top;
 
-                // 移除 transform，使用绝对定位
                 modalEl.style.transform = "none";
                 modalEl.style.left = cornerResizeState.initialLeft + "px";
                 modalEl.style.top = cornerResizeState.initialTop + "px";
 
-                document.onmousemove = onCornerResize;
-                document.onmouseup = stopCornerResize;
+                window.addEventListener('mousemove', onCornerResize, { capture: true });
+                window.addEventListener('mouseup', stopCornerResize, { capture: true });
             };
         });
+
     };
 
     function onCornerResize(e) {
@@ -545,18 +555,32 @@ const bindInteractions = (btn, modal) => {
             newHeight = cornerResizeState.initialHeight + dy;
         }
 
+        // 最小尺寸约束
+        newWidth = Math.max(300, newWidth);
+        newHeight = Math.max(200, newHeight);
+
+        // 边界约束：确保标题栏在视口内
+        const viewportW = window.innerWidth;
+        const viewportH = window.innerHeight;
+        if (newLeft < 0) newLeft = 0;
+        if (newTop < 0) newTop = 0;
+        if (newLeft + 50 > viewportW) newLeft = viewportW - 50;
+        if (newTop + 40 > viewportH) newTop = viewportH - 40;
+
         modalEl.style.width = `${newWidth}px`;
         modalEl.style.height = `${newHeight}px`;
         modalEl.style.left = `${newLeft}px`;
         modalEl.style.top = `${newTop}px`;
     }
 
+
     function stopCornerResize() {
         cornerResizeState.isResizing = false;
         cornerResizeState.direction = null;
-        document.onmousemove = null;
-        document.onmouseup = null;
+        window.removeEventListener('mousemove', onCornerResize, { capture: true });
+        window.removeEventListener('mouseup', stopCornerResize, { capture: true });
     }
+
 
     setupCornerResize();
 
@@ -588,22 +612,46 @@ const openModal = (modal) => {
     const displayOriginal = selectedText.length > 100 ? selectedText.substring(0, 100) + "..." : selectedText;
     modal.find("#vibe-preview-text").text(`"${displayOriginal}"`);
 
-    // PC端每次打开重置回居中 (或者保留位置，这里选择保留位置体验更好，不做重置)
-    if (window.innerWidth >= 768 && !modal.hasClass("active")) {
-        modal[0].style.transform = "translate(-50%, -50%)";
-        modal[0].style.top = "50%";
-        modal[0].style.left = "50%";
-        modal[0].style.bottom = '';
-    } else if (window.innerWidth < 768) {
-        // 强制移动端底部吸附，清除任何 PC 端遗留定位
+    const winW = window.innerWidth;
+    const winH = window.innerHeight;
+
+    // PC端每次打开重置回居中，并根据视口自适应大小 (保持 3:4 比例)
+    if (winW >= 768) {
+        if (!modal.hasClass("active")) {
+            // 默认设置为 3:4 竖版比例
+            let defaultW = Math.min(500, winW * 0.5);
+            let defaultH = defaultW * 1.333; 
+            
+            // 如果高度超出视口，按比例缩放宽度
+            if (defaultH > winH * 0.85) {
+                defaultH = winH * 0.85;
+                defaultW = defaultH * 0.75;
+            }
+
+            modal[0].style.width = `${defaultW}px`;
+            modal[0].style.height = `${defaultH}px`;
+            modal[0].style.transform = "translate(-50%, -50%)";
+            modal[0].style.top = "50%";
+            modal[0].style.left = "50%";
+            modal[0].style.bottom = '';
+            
+            // 默认隐藏设置菜单
+            modal.find("#vibe-settings-drawer").hide();
+        }
+    } else {
+        // 移动端保持原样，但也默认隐藏设置菜单
+        modal.find("#vibe-settings-drawer-mobile").hide();
         modal[0].style.position = 'fixed';
+        modal[0].style.width = '95%';
+        modal[0].style.height = '60%';
         modal[0].style.top = 'auto';
-        modal[0].style.transform = 'none';
-        modal[0].style.left = '0';
-        modal[0].style.bottom = '0';
-        // 默认高度使用 CSS 的 35vh，如果已经被设置为 px，保留，否则设置初始值
-        if (!modal[0].style.height) modal[0].style.height = '35vh';
+        modal[0].style.bottom = '10px';
+        modal[0].style.left = '50%';
+        modal[0].style.transform = 'translateX(-50%)';
     }
+
+
+
 
     modal.addClass("active");
     // 聚焦输入框
@@ -632,10 +680,10 @@ const openModal = (modal) => {
 
         modal.find('#vibe-output-count').text(0);
 
-        // 根据输出框是否有内容设置应用按钮状态
-        const outVal = (modal.find('#vibe-diff-view').val() || modal.find('#vibe-diff-view-mobile').val() || '').trim();
+        // 始终开启应用按钮（支持快速删除）
         const applyBtn = modal.find('#vibe-apply-btn').length ? modal.find('#vibe-apply-btn') : modal.find('#vibe-apply-btn-mobile');
-        applyBtn.prop('disabled', outVal.length === 0);
+        applyBtn.prop('disabled', false);
+
     } catch (e) { /* ignore */ }
 };
 
@@ -703,8 +751,14 @@ const runGeneration = async (modal) => {
     };
     const rawInstruction = (pick('vibe-input') && pick('vibe-input').val()) || '';
     let instruction = rawInstruction ? String(rawInstruction).trim() : "";
-    const charLimit = parseInt((pick('vibe-ctx-number') && pick('vibe-ctx-number').val()) || (pick('vibe-ctx-number-mobile') && pick('vibe-ctx-number-mobile').val()) || 1000, 10) || 1000;
+    // 生成时进行校验
+    const ctxInput = (pick('vibe-ctx-number') && pick('vibe-ctx-number').val()) || (pick('vibe-ctx-number-mobile') && pick('vibe-ctx-number-mobile').val());
+    let charLimit = parseInt(ctxInput, 10);
+    if (isNaN(charLimit)) charLimit = 1000;
+    charLimit = Math.max(10, charLimit); // 基础保底
+
     const outputBox = pick('vibe-diff-view');
+
 
     // 允许用户不输入指令，使用安全默认提示直接重写
     if (!instruction) {
@@ -937,12 +991,12 @@ const fuzzyFindAndReplace = (originalMessage, selectedText, editedText) => {
 // ================= 核心：文本替换逻辑 (标签注入策略) =================
 
 const applyChanges = async (modal) => {
-    if (!generatedTextCache) return;
+    const editedText = (modal.find('#vibe-diff-view').val() || modal.find('#vibe-diff-view-mobile').val() || '').trim();
     if (!targetMesId) return alert('目标消息 ID 丢失，请重新选取文本。');
 
-    const editedText = (modal.find('#vibe-diff-view').val() || modal.find('#vibe-diff-view-mobile').val() || generatedTextCache).trim();
 
     try {
+
         if (typeof TavernHelper === 'undefined') {
             return alert("依赖错误：未找到 TavernHelper");
         }
