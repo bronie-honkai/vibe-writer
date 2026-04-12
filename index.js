@@ -1,4 +1,4 @@
-// index.js - Vibe Writer v4.0 (Architecture Refactor + ST Preset Integration)
+// index.js - Vibe Writer v1.2.0 (Architecture Refactor + ST Preset Integration)
 
 const extensionName = "vibe-writer";
 let selectedRange = null;
@@ -21,8 +21,8 @@ const parseRegexString = (regexStr) => {
 // ================= UI 初始化 =================
 
 const initVibeUI = () => {
-    // 移除旧DOM，支持热重载
-    $("#vibe-float-btn, #vibe-modal").remove();
+    // 移除旧DOM，支持热重载 (全面清理可能残留的 UI 元素)
+    $("#vibe-float-btn, #vibe-modal, #vibe-modal-mobile, .vibe-overlay").remove();
 
     // 1. 悬浮触发按钮
     const btn = $(`<div id="vibe-float-btn"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Vibe Edit</span></div>`);
@@ -158,12 +158,28 @@ const initVibeUI = () => {
 
     const modal = $("#vibe-modal");
     bindInteractions(btn, modal);
-    console.log("[Vibe Writer] v3.0 Loaded: TavernHelper API + Full-area Drag");
+    console.log("[Vibe Writer] v1.2.0 Loaded: TavernHelper API + Full-area Drag");
 };
 
 // ================= 交互逻辑 (拖拽 / 缩放 / 点击) =================
 
 const bindInteractions = (btn, modal) => {
+    // --- 0. 键盘快捷键支持 (Ctrl + Alt + V) ---
+    $(window).on('keydown', (e) => {
+        if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'v') {
+            e.preventDefault();
+            console.log('[Vibe] Keyboard shortcut triggered: Ctrl + Alt + V');
+            
+            // 自动判断视口决定唤起哪个模态框
+            if (window.innerWidth < 768) {
+                const mobileModal = $("#vibe-modal-mobile");
+                if (mobileModal.length) openModal(mobileModal);
+            } else {
+                openModal(modal);
+            }
+        }
+    });
+
     // --- 1. 基础事件 ---
 
     // 关闭（使用事件委托，避免重绘后丢失绑定）
@@ -222,36 +238,53 @@ const bindInteractions = (btn, modal) => {
 
                 if (targetMesId) {
                     // 始终显示浮动按钮（模态未打开时）
-                    if (!modal.hasClass("active")) {
+                    const isAnyModalActive = $("#vibe-modal").hasClass("active") || $("#vibe-modal-mobile").hasClass("active");
+                    if (!isAnyModalActive) {
                         showFloatButton(btn, range);
+                    } else {
+                        btn.hide();
                     }
 
-                    // 更新已选字符计数和预览（无论模态是否打开）
+                    // 更新已选字符计数和预览（更新当前活跃的模态框）
                     try {
+                        // 确定当前要更新的目标模态框（PC 或 Mobile）
+                        const activeModal = $("#vibe-modal-mobile").hasClass("active") ? $("#vibe-modal-mobile") : modal;
+                        const pickActive = (baseId) => {
+                            let $el = activeModal.find('#' + baseId);
+                            if ($el.length) return $el;
+                            return activeModal.find('#' + baseId + '-mobile');
+                        };
+
                         const cnt = selectedText.length;
-                        modal.find('#vibe-selected-count').text(cnt);
-                        modal.find('#vibe-preview-text').text(selectedText);
+                        pickActive('vibe-selected-count').text(cnt);
+                        pickActive('vibe-preview-text').text(selectedText);
 
                         // 计算自动默认范围（90% - 110%）
                         const autoMin = Math.max(1, Math.floor(cnt * 0.9));
                         const autoMax = Math.max(1, Math.ceil(cnt * 1.1));
 
-                        const curMin = parseInt(modal.find('#vibe-out-min').val(), 10);
-                        const curMax = parseInt(modal.find('#vibe-out-max').val(), 10);
+                        const $outMin = pickActive('vibe-out-min');
+                        const $outMax = pickActive('vibe-out-max');
+                        const curMin = parseInt($outMin.val(), 10);
+                        const curMax = parseInt($outMax.val(), 10);
 
                         // 判断是否覆盖：如果当前为 NaN/0，或等于上次自动设置的值（说明未被用户改动），则写入新的自动默认
-                        const prevAutoMin = modal.data('vibe-prev-automin') || 0;
-                        const prevAutoMax = modal.data('vibe-prev-automax') || 0;
+                        const prevAutoMin = activeModal.data('vibe-prev-automin') || 0;
+                        const prevAutoMax = activeModal.data('vibe-prev-automax') || 0;
 
                         if ((!curMin && !curMax) || (curMin === prevAutoMin && curMax === prevAutoMax)) {
-                            modal.find('#vibe-out-min').val(autoMin);
-                            modal.find('#vibe-out-max').val(autoMax);
-                            modal.data('vibe-prev-automin', autoMin);
-                            modal.data('vibe-prev-automax', autoMax);
+                            $outMin.val(autoMin);
+                            $outMax.val(autoMax);
+                            activeModal.data('vibe-prev-automin', autoMin);
+                            activeModal.data('vibe-prev-automax', autoMax);
                         }
 
-                        modal.find('#vibe-output-count').text(0);
+                        pickActive('vibe-output-count').text(0);
+
+                        // 有选区时启用生成按钮
+                        pickActive('vibe-gen-btn').prop('disabled', false);
                     } catch (e) { /* ignore */ }
+
                     // 有效选区处理完毕，直接返回，不隐藏按钮
                     return;
                 }
@@ -260,7 +293,8 @@ const bindInteractions = (btn, modal) => {
 
         // 到达此处说明：选区无效 / 不在 .mes_text 内 / 长度不足
         // 使用短延迟隐藏，避免用户正在拖选时按钮闪烁
-        if (!btn.is(":hover") && !modal.hasClass("active")) {
+        const isAnyModalActive = $("#vibe-modal").hasClass("active") || $("#vibe-modal-mobile").hasClass("active");
+        if (!btn.is(":hover") || isAnyModalActive) {
             btn.hide();
         }
     });
@@ -608,9 +642,31 @@ const showFloatButton = (btn, range) => {
 };
 
 const openModal = (modal) => {
-    // 填充预览
-    const displayOriginal = selectedText.length > 100 ? selectedText.substring(0, 100) + "..." : selectedText;
-    modal.find("#vibe-preview-text").text(`"${displayOriginal}"`);
+    // 互斥保护：打开当前模态时，确保另一个模态被隐藏，且浮动按钮立即消失
+    $("#vibe-modal, #vibe-modal-mobile").not(modal).removeClass("active");
+    $("#vibe-float-btn").hide();
+
+    // 辅助函数：在模态框内查找元素，自动尝试 -mobile 后缀
+    const pick = (baseId) => {
+        let $el = modal.find('#' + baseId);
+        if ($el.length) return $el;
+        return modal.find('#' + baseId + '-mobile');
+    };
+
+    // 选区判定与提示
+    const isValidSelection = selectedText && selectedText.trim().length > 1;
+    
+    if (!isValidSelection) {
+        // 如果在没有有效选区时打开，需调用酒馆原生的提示组件
+        if (typeof toastr !== 'undefined') {
+            toastr.warning("当前未选中任何文字，请先划选 AI 的回复片段。");
+        }
+        pick('vibe-preview-text').text("未选择文本");
+    } else {
+        // 填充预览 (有效选区)
+        const displayOriginal = selectedText.length > 100 ? selectedText.substring(0, 100) + "..." : selectedText;
+        pick('vibe-preview-text').text(`"${displayOriginal}"`);
+    }
 
     const winW = window.innerWidth;
     const winH = window.innerHeight;
@@ -639,50 +695,51 @@ const openModal = (modal) => {
             modal.find("#vibe-settings-drawer").hide();
         }
     } else {
-        // 移动端保持原样，但也默认隐藏设置菜单
+        // 移动端全屏沉浸式模式：清除所有内联样式，让 CSS 全屏规则完全生效
         modal.find("#vibe-settings-drawer-mobile").hide();
-        modal[0].style.position = 'fixed';
-        modal[0].style.width = '95%';
-        modal[0].style.height = '60%';
-        modal[0].style.top = 'auto';
-        modal[0].style.bottom = '10px';
-        modal[0].style.left = '50%';
-        modal[0].style.transform = 'translateX(-50%)';
+        modal[0].style.cssText = '';  // 彻底清除内联样式，交由 CSS 接管
     }
 
-
-
-
     modal.addClass("active");
-    // 聚焦输入框
-    setTimeout(() => modal.find("#vibe-input").focus(), 100);
+    // 聚焦输入框（自动兼容 PC/Mobile ID）
+    setTimeout(() => pick('vibe-input').focus(), 100);
+
+    // 清理上一次的输出内容，避免残留
+    pick('vibe-diff-view').val('');
 
     // 更新已选数量与输出默认范围（如果存在选中文本）
     try {
         const cnt = selectedText ? selectedText.length : 0;
-        modal.find('#vibe-selected-count').text(cnt);
+        pick('vibe-selected-count').text(cnt);
 
         const autoMin = Math.max(1, Math.floor(cnt * 0.9));
         const autoMax = Math.max(1, Math.ceil(cnt * 1.1));
 
-        const curMin = parseInt(modal.find('#vibe-out-min').val(), 10);
-        const curMax = parseInt(modal.find('#vibe-out-max').val(), 10);
+        const $outMin = pick('vibe-out-min');
+        const $outMax = pick('vibe-out-max');
+        const curMin = parseInt($outMin.val(), 10);
+        const curMax = parseInt($outMax.val(), 10);
 
         const prevAutoMin = modal.data('vibe-prev-automin') || 0;
         const prevAutoMax = modal.data('vibe-prev-automax') || 0;
 
         if (cnt > 0 && ((!curMin && !curMax) || (curMin === prevAutoMin && curMax === prevAutoMax))) {
-            modal.find('#vibe-out-min').val(autoMin);
-            modal.find('#vibe-out-max').val(autoMax);
+            $outMin.val(autoMin);
+            $outMax.val(autoMax);
             modal.data('vibe-prev-automin', autoMin);
             modal.data('vibe-prev-automax', autoMax);
         }
 
-        modal.find('#vibe-output-count').text(0);
+        pick('vibe-output-count').text(0);
 
-        // 始终开启应用按钮（支持快速删除）
-        const applyBtn = modal.find('#vibe-apply-btn').length ? modal.find('#vibe-apply-btn') : modal.find('#vibe-apply-btn-mobile');
-        applyBtn.prop('disabled', false);
+        // 初始按钮状态：无选区时禁用生成，应用按钮取决于输出框是否为空（支持手动输入后应用）
+        const applyBtn = pick('vibe-apply-btn');
+        const genBtn = pick('vibe-gen-btn');
+        
+        genBtn.prop('disabled', !isValidSelection);
+        // 无选区且无输出内容时禁用应用
+        const diffVal = pick('vibe-diff-view').val() || '';
+        applyBtn.prop('disabled', !isValidSelection && !diffVal.trim());
 
     } catch (e) { /* ignore */ }
 };

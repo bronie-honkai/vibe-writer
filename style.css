@@ -349,3 +349,86 @@ textarea.vibe-input:focus {
     transform: rotate(180deg);
 }
 #vibe-diff-view, #vibe-diff-view-mobile { resize: vertical !important; min-height: 100px !important; flex: 1; }
+
+/* ======================================================
+ * Mobile Fullscreen Mode (#vibe-modal-mobile)
+ * ====================================================== */
+#vibe-modal-mobile {
+    display: none;
+    flex-direction: column;
+    position: fixed;
+    z-index: 3000;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    transform: none !important;
+    border-radius: 0 !important;
+    background-color: var(--smart-theme-bg-color, rgba(30, 30, 30, 0.98));
+    border: none;
+    overflow: hidden;
+}
+
+#vibe-modal-mobile.active {
+    display: flex;
+}
+
+#vibe-modal-mobile .vibe-resize-handle,
+#vibe-modal-mobile .vibe-mobile-handle {
+    display: none !important;
+}
+
+#vibe-modal-mobile .vibe-header {
+    padding: 12px 16px;
+    min-height: 54px;
+}
+
+#vibe-modal-mobile .vibe-close-btn {
+    font-size: 1.6rem;
+    padding: 8px 12px;
+    min-width: 44px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#vibe-modal-mobile .vibe-content {
+    flex: 1;
+    padding: 12px 16px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+#vibe-modal-mobile .vibe-footer {
+    padding: 12px 16px;
+    gap: 10px;
+}
+
+#vibe-modal-mobile .vibe-btn {
+    padding: 12px 20px;
+    font-size: 1rem;
+    min-height: 48px;
+    flex: 1;
+}
+
+#vibe-gen-btn-mobile:disabled {
+    background-color: transparent;
+    border-color: var(--smart-theme-border-color, #555);
+    color: var(--smart-theme-border-color, #777);
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+/* ======================================================
+ * Mobile Float Button Enhancement
+ * ====================================================== */
+@media (max-width: 767px) {
+    #vibe-float-btn {
+        padding: 12px 18px;
+        font-size: 0.95rem;
+        min-height: 44px;
+    }
+}
