@@ -1,7 +1,22 @@
-# Vibe Writer v1.2.0
+# Vibe Writer v1.3.0
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-green.svg)]()
+
+## 📝 1.3.0 更新简讯
+
+🛠 具体改进项
+1. **全新的模型管理 (Model Management) 双模态设计**
+   - **跟随主 API 模型 (Sync Mode)**: 智能探测并跟随酒馆当前活跃的 API 连接与模型设置。刷新模型列表时，能够根据当前配置一键同步酒馆当前所有的可用模型。
+   - **多端自定义 API (Custom Mode)**: 新增多套自定义 API 配置存储支持，用户可以在插件设置中保存/删除多个自定义 API 端点，支持配置别名、独立 API 地址、API Key 及独立模型名称，直接使用标准的 OpenAI 格式 fetch 发起请求，彻底绕过酒馆内置请求通道。
+   - **热部署模型切换与自动复原**: 选择主 API 模式下的特定模型进行生成时，插件会自动在生成开始前临时无感切为主 API 对应的模型，并在生成结束后在 `finally` 块中将模型复原为酒馆聊天原有模型。
+
+2. **UI 与样式细节修复**
+   - **保存与新建正则按钮排版修正**: 彻底修正了 CSS 布局中，因为 `.menu_button` 默认继承 `width: min-content` 导致的“保存配置”、“新建正则过滤”等按钮文本错排垂直折行的问题，现在在多行复杂布局下依然保持 100% 宽度完美排版。
+   - **酒馆 API 状态深度联动**: 新增多个酒馆原生事件监听（如 `CHATCOMPLETION_SOURCE_CHANGED`、`CHATCOMPLETION_MODEL_CHANGED`、`ONLINE_STATUS_CHANGED` 等），当主 API 或连接状态发生变更时，自动刷新 Vibe Writer 内部的主 API 模型列表，实现无感联动。
+
+3. **核心版本对标**
+   - 更新了 `manifest.json` 与 `index.js` 代码版本为 1.3.0，并完成了本地语法与逻辑的完整验证。
 
 ## 📝 1.2.0 更新简讯
 

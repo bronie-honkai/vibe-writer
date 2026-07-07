@@ -418,32 +418,49 @@ const bindInteractions = (btn, modal) => {
 
 
     // 整个模态框区域均可拖拽（排除交互元素）
+    // 【关键修复】使用冒泡阶段（去掉 capture: true），这样手柄的 stopPropagation() 才能真正阻止拖拽触发
+
+    // 坐标命中检测：判断 (x,y) 是否落在任意缩放手柄的区域内
+    // 比 e.target.closest() 更可靠，因为 background:transparent 的元素事件可能穿透
+    const isOverResizeHandle = (x, y) => {
+        const handles = modalEl.querySelectorAll('.vibe-resize-handle');
+        for (const h of handles) {
+            const r = h.getBoundingClientRect();
+            if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+        }
+        return false;
+    };
+
+    // 在捕获阶段最早拦截：如果点击坐标在手柄上，彻底阻断事件链
     modalEl.addEventListener('mousedown', (e) => {
-        if (window.innerWidth < 768) return; // 手机端禁用拖拽
+        if (window.innerWidth < 768) return;
+        if (isOverResizeHandle(e.clientX, e.clientY)) {
+            // 不阻止传播，让手柄的 onmousedown 正常触发，仅标记禁止拖拽
+            return;
+        }
+    }, { capture: true });
+    // 整个模态框区域均可拖拽（排除交互元素）—— 冒泡阶段，手柄的 stopPropagation 可正常阻断
+    modalEl.addEventListener('mousedown', (e) => {
+        if (window.innerWidth < 768) return;
+        if (isOverResizeHandle(e.clientX, e.clientY)) return; // 坐标命中检测，比 e.target 更可靠
         if (isInteractiveElement(e.target)) return;
         if (cornerResizeState && cornerResizeState.isResizing) return;
- // 跳过交互元素
 
         isDragging = true;
         startX = e.clientX;
         startY = e.clientY;
 
-        // 获取计算后的位置，因为 active 时可能是 transform 居中的
         const rect = modalEl.getBoundingClientRect();
         initialLeft = rect.left;
         initialTop = rect.top;
 
-        // 移除 transform 以便 absolute 定位生效
         modalEl.style.transform = "none";
         modalEl.style.left = initialLeft + "px";
         modalEl.style.top = initialTop + "px";
 
         window.addEventListener('mousemove', onDrag, { capture: true });
         window.addEventListener('mouseup', stopDrag, { capture: true });
-    }, { capture: true });
-
-
-    // 允许顶部的白色横条也触发拖拽（桌面鼠标 & 触摸支持）
+    }); // 冒泡阶段
     const mobileHandleEl = document.getElementById("vibe-mobile-resize") || document.getElementById("vibe-mobile-resize-mobile");
     if (mobileHandleEl) {
         try { mobileHandleEl.style.cursor = 'move'; } catch (e) { }
@@ -481,6 +498,9 @@ const bindInteractions = (btn, modal) => {
 
     function onDrag(e) {
         if (!isDragging) return;
+        // 缩放状态下拒绝移动
+        if (cornerResizeState && cornerResizeState.isResizing) return;
+        
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         let newLeft = initialLeft + dx;
@@ -561,6 +581,9 @@ const bindInteractions = (btn, modal) => {
 
     function onCornerResize(e) {
         if (!cornerResizeState.isResizing) return;
+        
+        // 缩放时强制关闭拖拽标志
+        isDragging = false;
 
         const dx = e.clientX - cornerResizeState.startX;
         const dy = e.clientY - cornerResizeState.startY;
@@ -824,9 +847,12 @@ const runGeneration = async (modal) => {
 
     outputBox.val(`正在思考...`);
 
-    // 用于在 finally 中清理标签
+    // 用于在 finally 中恢复模型与清理标签
     let tagInjected = false;
     let injectedMsgId = null;
+    let originalModel = null;
+    let stSettings = null;
+    let apiSource = null;
 
     try {
         // 1. 获取目标索引
@@ -842,20 +868,23 @@ const runGeneration = async (modal) => {
         if (!preMessages || !preMessages.length) throw new Error("无法获取目标楼层消息");
         const origMsgText = preMessages[0].message;
 
-        if (origMsgText.includes(selectedText)) {
-            const taggedMsg = origMsgText.replace(
-                selectedText,
-                `<vibe-edit>${selectedText}</vibe-edit>`
-            );
+        // 使用双指针索引映射模糊算法定位选区在原始 Markdown 中的真实物理区间
+        const range = findRawRange(origMsgText, selectedText);
+
+        if (range) {
+            const matchedRawText = origMsgText.substring(range.start, range.end);
+            const taggedMsg = origMsgText.substring(0, range.start) +
+                              `<vibe-edit>${matchedRawText}</vibe-edit>` +
+                              origMsgText.substring(range.end);
             await TavernHelper.setChatMessages([{
                 message_id: targetIndex,
                 message: taggedMsg
             }]);
             tagInjected = true;
             injectedMsgId = targetIndex;
-            console.log('[Vibe Writer] <vibe-edit> 标签已注入');
+            console.log('[Vibe Writer] 模糊定位成功，<vibe-edit> 标签已注入，匹配区间:', range);
         } else {
-            console.warn('[Vibe Writer] 无法直接匹配 selectedText，跳过标签注入（将依赖模糊匹配回退）');
+            console.warn('[Vibe Writer] 模糊定位失败，跳过标签注入（将依赖模糊匹配回退）');
         }
 
         // 3. 重新获取（可能已带标签的）聊天数据用于上下文
@@ -873,16 +902,99 @@ const runGeneration = async (modal) => {
         // 构建统一的任务内容
         const taskContent = buildVibeTaskContent(preceding, target, following, instruction, outMin, outMax);
 
+        // 5. 模型管理：若是 sync 模式并且选定了特定模型，则临时切换主 API 活跃模型
+        if (vibeSettings.sync_with_st_model) {
+            try {
+                stSettings = ST?.chatCompletionSettings;
+                apiSource = stSettings?.chat_completion_source;
+                originalModel = ST?.getChatCompletionModel?.();
+
+                if (vibeSettings.selected_st_model && originalModel !== vibeSettings.selected_st_model && stSettings && apiSource) {
+                    const setChatCompletionModel = (sett, src, modelName) => {
+                        const map = {
+                            'claude': 'claude_model', 'openai': 'openai_model', 'makersuite': 'google_model',
+                            'vertexai': 'vertexai_model', 'openrouter': 'openrouter_model', 'ai21': 'ai21_model',
+                            'mistralai': 'mistralai_model', 'custom': 'custom_model', 'cohere': 'cohere_model',
+                            'perplexity': 'perplexity_model', 'groq': 'groq_model', 'siliconflow': 'siliconflow_model',
+                            'minimax': 'minimax_model', 'electronhub': 'electronhub_model', 'chutes': 'chutes_model',
+                            'nanogpt': 'nanogpt_model', 'deepseek': 'deepseek_model', 'aimlapi': 'aimlapi_model',
+                            'xai': 'xai_model', 'pollinations': 'pollinations_model', 'moonshot': 'moonshot_model',
+                            'fireworks': 'fireworks_model', 'cometapi': 'cometapi_model', 'zai': 'zai_model',
+                            'workers_ai': 'workers_ai_model'
+                        };
+                        const key = map[src];
+                        if (key) sett[key] = modelName;
+                    };
+
+                    setChatCompletionModel(stSettings, apiSource, vibeSettings.selected_st_model);
+
+                    // 同步酒馆原生 UI 下拉框的选中项值以保持双向联动
+                    const getActiveModelSelector = (src) => {
+                        const map = {
+                            'openai': '#model_openai_select', 'claude': '#model_claude_select', 'openrouter': '#model_openrouter_select',
+                            'makersuite': '#model_google_select', 'vertexai': '#model_vertexai_select', 'mistralai': '#model_mistralai_select',
+                            'cohere': '#model_cohere_select', 'perplexity': '#model_perplexity_select', 'groq': '#model_groq_select',
+                            'chutes': '#model_chutes_select', 'siliconflow': '#model_siliconflow_select', 'minimax': '#model_minimax_select',
+                            'electronhub': '#model_electronhub_select', 'nanogpt': '#model_nanogpt_select', 'deepseek': '#model_deepseek_select',
+                            'aimlapi': '#model_aimlapi_select', 'xai': '#model_xai_select', 'pollinations': '#model_pollinations_select',
+                            'moonshot': '#model_moonshot_select', 'fireworks': '#model_fireworks_select', 'cometapi': '#model_cometapi_select',
+                            'custom': '#model_custom_select, #custom_model_id', 'zai': '#model_zai_select', 'workers_ai': '#model_workers_ai_select'
+                        };
+                        return map[src] || null;
+                    };
+                    const selector = getActiveModelSelector(apiSource);
+                    if (selector) {
+                        $(selector).val(vibeSettings.selected_st_model).trigger('change');
+                    }
+                    console.log('[Vibe Writer] 已临时切换主 API 模型为:', vibeSettings.selected_st_model);
+                }
+            } catch (err) {
+                console.warn('[Vibe Writer] 临时切换模型失败', err);
+            }
+        }
+
         // 根据设置分支处理生成请求
         let result = '';
 
-        if (vibeSettings.use_st_preset) {
-            // 分支 A：使用酒馆预设 (TavernHelper 方案)
+        if (!vibeSettings.sync_with_st_model) {
+            // ── 分支 C：自定义 API 直接 fetch（绕过酒馆内置通道）──
+            const apiUrl   = (vibeSettings.custom_api_url || '').trim().replace(/\/$/, '');
+            const apiKey   = (vibeSettings.custom_api_key || '').trim();
+            const apiModel = (vibeSettings.custom_model_name || '').trim();
+            if (!apiUrl)   throw new Error('自定义 API 地址未配置，请在插件设置 → 模型管理中填写');
+            if (!apiModel) throw new Error('自定义模型名称未配置，请在插件设置 → 模型管理中填写');
+
+            const sysPrompt = vibeSettings.system_prompt || '你是一个专业的文本改写编辑。';
+            const payload = {
+                model: apiModel,
+                stream: false,
+                messages: [
+                    { role: 'system', content: sysPrompt },
+                    { role: 'user',   content: taskContent }
+                ]
+            };
+            const headers = { 'Content-Type': 'application/json' };
+            if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+            const resp = await fetch(`${apiUrl}/chat/completions`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload)
+            });
+            if (!resp.ok) {
+                const errText = await resp.text().catch(() => resp.statusText);
+                throw new Error(`自定义 API 请求失败 (${resp.status}): ${errText}`);
+            }
+            const json = await resp.json();
+            result = json?.choices?.[0]?.message?.content || json?.choices?.[0]?.text || '';
+            if (!result) throw new Error('自定义 API 返回结果为空');
+
+        } else if (vibeSettings.use_st_preset) {
+            // ── 分支 A：使用酒馆预设 (TavernHelper 方案) ──
             let originalPreset = null;
             const targetPreset = vibeSettings.selected_st_preset;
 
             try {
-                // 如果需要切换预设，使用 render: 'none' 无感切换
                 if (targetPreset && TavernHelper.getLoadedPresetName() !== targetPreset) {
                     originalPreset = TavernHelper.getPreset('in_use');
                     await TavernHelper.replacePreset('in_use', TavernHelper.getPreset(targetPreset), { render: 'none' });
@@ -898,7 +1010,7 @@ const runGeneration = async (modal) => {
                 }
             }
         } else {
-            // 分支 B：绕过预设，使用自带系统提示词 (TavernHelper 方案)
+            // ── 分支 B：绕过预设，使用自带系统提示词 (TavernHelper 方案) ──
             const sysPrompt = vibeSettings.system_prompt || '你是一个专业的文本改写编辑。';
             result = await TavernHelper.generateRaw({
                 ordered_prompts: [
@@ -951,7 +1063,55 @@ const runGeneration = async (modal) => {
     } catch (e) {
         console.error(e);
         outputBox.val("Error: " + e.message);
-        // 生成失败时也要清理标签
+    } finally {
+        // 恢复原有主 API 模型设置
+        if (originalModel && stSettings && apiSource) {
+            try {
+                const ST = window.SillyTavern?.getContext?.();
+                const currentActive = ST?.getChatCompletionModel?.();
+                if (currentActive !== originalModel) {
+                    const setChatCompletionModel = (sett, src, modelName) => {
+                        const map = {
+                            'claude': 'claude_model', 'openai': 'openai_model', 'makersuite': 'google_model',
+                            'vertexai': 'vertexai_model', 'openrouter': 'openrouter_model', 'ai21': 'ai21_model',
+                            'mistralai': 'mistralai_model', 'custom': 'custom_model', 'cohere': 'cohere_model',
+                            'perplexity': 'perplexity_model', 'groq': 'groq_model', 'siliconflow': 'siliconflow_model',
+                            'minimax': 'minimax_model', 'electronhub': 'electronhub_model', 'chutes': 'chutes_model',
+                            'nanogpt': 'nanogpt_model', 'deepseek': 'deepseek_model', 'aimlapi': 'aimlapi_model',
+                            'xai': 'xai_model', 'pollinations': 'pollinations_model', 'moonshot': 'moonshot_model',
+                            'fireworks': 'fireworks_model', 'cometapi': 'cometapi_model', 'zai': 'zai_model',
+                            'workers_ai': 'workers_ai_model'
+                        };
+                        const key = map[src];
+                        if (key) sett[key] = modelName;
+                    };
+                    setChatCompletionModel(stSettings, apiSource, originalModel);
+
+                    const getActiveModelSelector = (src) => {
+                        const map = {
+                            'openai': '#model_openai_select', 'claude': '#model_claude_select', 'openrouter': '#model_openrouter_select',
+                            'makersuite': '#model_google_select', 'vertexai': '#model_vertexai_select', 'mistralai': '#model_mistralai_select',
+                            'cohere': '#model_cohere_select', 'perplexity': '#model_perplexity_select', 'groq': '#model_groq_select',
+                            'chutes': '#model_chutes_select', 'siliconflow': '#model_siliconflow_select', 'minimax': '#model_minimax_select',
+                            'electronhub': '#model_electronhub_select', 'nanogpt': '#model_nanogpt_select', 'deepseek': '#model_deepseek_select',
+                            'aimlapi': '#model_aimlapi_select', 'xai': '#model_xai_select', 'pollinations': '#model_pollinations_select',
+                            'moonshot': '#model_moonshot_select', 'fireworks': '#model_fireworks_select', 'cometapi': '#model_cometapi_select',
+                            'custom': '#model_custom_select, #custom_model_id', 'zai': '#model_zai_select', 'workers_ai': '#model_workers_ai_select'
+                        };
+                        return map[src] || null;
+                    };
+                    const selector = getActiveModelSelector(apiSource);
+                    if (selector) {
+                        $(selector).val(originalModel).trigger('change');
+                    }
+                    console.log('[Vibe Writer] 已成功恢复原有主 API 模型为:', originalModel);
+                }
+            } catch (err) {
+                console.warn('[Vibe Writer] 恢复主模型失败', err);
+            }
+        }
+
+        // 清理 <vibe-edit> 标签
         if (tagInjected && injectedMsgId !== null) {
             try { cleanupVibeEditTags(injectedMsgId); } catch (_) { /* ignore */ }
         }
@@ -980,67 +1140,173 @@ const cleanupVibeEditTags = (msgId) => {
     }
 };
 
-// ---- 文本清洗 & 模糊匹配工具 (回退用) ----
+// ---- 文本清洗 & 双指针索引映射模糊匹配工具 ----
 
+/**
+ * 寻找干净选区文本在含 Markdown 格式的原始文本中的物理起止区间
+ *
+ * 支持剥离:
+ *   行内: * _ ~ ` (粗体/斜体/删除线/代码)
+ *   行首: - / + 无序列表，1. 2. 有序列表，# 标题，> 引用块
+ *
+ * @param {string} rawStr   原始带 Markdown 格式的文本
+ * @param {string} cleanSel 用户在 UI 中选中的纯文本（浏览器渲染后）
+ * @returns {{start: number, end: number} | null}
+ */
+const findRawRange = (rawStr, cleanSel) => {
+    if (!rawStr || !cleanSel) return null;
+
+    // 1. 标准化用户选中文本
+    // Preserve characters that are content (e.g., brackets) while stripping only true markdown format symbols
+    const normSel = cleanSel.replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!normSel) return null;
+
+    // 2. 遍历 rawStr，构建标准化文本 + 原始索引映射表
+    let normRaw = '';
+    const mapping = []; // mapping[normRawIdx] = rawStrIdx
+    let i = 0;
+    let atLineStart = true; // 跟踪行首状态，用于识别行级 Markdown 语法
+
+    while (i < rawStr.length) {
+        const ch = rawStr[i];
+
+        // ─── 换行：转为空格并标记下一位为行首 ───
+        if (ch === '\n' || ch === '\r') {
+            if (normRaw.length > 0 && normRaw[normRaw.length - 1] !== ' ') {
+                mapping.push(i);
+                normRaw += ' ';
+            }
+            i++;
+            if (ch === '\r' && i < rawStr.length && rawStr[i] === '\n') i++; // \r\n
+            atLineStart = true;
+            while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++; // 跳过行首缩进
+            continue;
+        }
+
+        // ─── 行首 Markdown 语法：跳过，不加入映射 ───
+        if (atLineStart) {
+            // 标题 # ## ###
+            if (ch === '#') {
+                while (i < rawStr.length && rawStr[i] === '#') i++;
+                while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++;
+                atLineStart = false;
+                continue;
+            }
+            // 无序列表 "- " 或 "+ "（必须后接空白，避免误判破折号）
+            if ((ch === '-' || ch === '+') &&
+                (i + 1 >= rawStr.length || /[ \t\n]/.test(rawStr[i + 1]))) {
+                i++;
+                while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++;
+                atLineStart = false;
+                continue;
+            }
+            // 引用块 "> "（保持 atLineStart 支持嵌套 >> ）
+            if (ch === '>' &&
+                (i + 1 >= rawStr.length || /[ \t\n]/.test(rawStr[i + 1]))) {
+                i++; while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++; continue; // 不置 false，支持 > > 嵌套
+            }
+            // 处理 <option> 和 </option> 标签（HTML 块），在任何位置都可跳过，并跳过紧随其后的换行
+            if (rawStr.startsWith('<option>', i)) {
+                i += '<option>'.length;
+                // 跳过标签后可能的换行符或回车换行组合
+                if (i < rawStr.length && (rawStr[i] === '\n' || rawStr[i] === '\r')) {
+                    // 统一处理 \r\n 情形
+                    if (rawStr[i] === '\r' && i + 1 < rawStr.length && rawStr[i + 1] === '\n') {
+                        i += 2;
+                    } else {
+                        i++;
+                    }
+                }
+                continue;
+            }
+            if (rawStr.startsWith('</option>', i)) {
+                i += '</option>'.length;
+                if (i < rawStr.length && (rawStr[i] === '\n' || rawStr[i] === '\r')) {
+                    if (rawStr[i] === '\r' && i + 1 < rawStr.length && rawStr[i + 1] === '\n') {
+                        i += 2;
+                    } else {
+                        i++;
+                    }
+                }
+                continue;
+            }
+            // 有序列表 "1. " "10. "
+            if (/[0-9]/.test(ch)) {
+                let j = i;
+                while (j < rawStr.length && /[0-9]/.test(rawStr[j])) j++;
+                if (j < rawStr.length && rawStr[j] === '.' &&
+                    (j + 1 >= rawStr.length || /[ \t]/.test(rawStr[j + 1]))) {
+                    i = j + 1;
+                    while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++;
+                    atLineStart = false;
+                    continue;
+                }
+            }
+            atLineStart = false;
+        }
+
+        // ─── 行内 Markdown 格式符：跳过 ───
+        // 行内 markdown 格式符（仅限真正用于格式的符号）
+        if (/[*_~`]/.test(ch)) { i++; continue; }
+
+        // ─── 普通空格/Tab：压缩为单空格 ───
+        if (ch === ' ' || ch === '\t') {
+            if (normRaw.length > 0 && normRaw[normRaw.length - 1] !== ' ') {
+                mapping.push(i);
+                normRaw += ' ';
+            }
+            i++;
+            while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++;
+            continue;
+        }
+
+        // ─── 普通字符：建立映射 ───
+        mapping.push(i);
+        normRaw += ch.toLowerCase();
+        i++;
+        atLineStart = false;
+    }
+
+    // 3. 在标准化空间中检索
+    const matchIdx = normRaw.indexOf(normSel);
+    if (matchIdx === -1) return null;
+
+    const normEndIdx = matchIdx + normSel.length;
+
+    // 4. 回溯原始物理边界
+    const rawStart = mapping[matchIdx];
+    const rawEnd = (normEndIdx < mapping.length) ? mapping[normEndIdx] : rawStr.length;
+
+    if (rawStart === undefined || rawEnd === undefined) return null;
+    return { start: rawStart, end: rawEnd };
+};
+
+// 兼容旧接口：统一复用 findRawRange 源码逻辑
 const normalize = (text) => {
     if (!text) return '';
-    return text
-        .replace(/[*_~`]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+    return text.replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim();
 };
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * 在 applyChanges 回退失败时使用：利用 findRawRange 查找匹配区间并执行替换
+ * @param {string} originalMessage 带 Markdown 的原始消息
+ * @param {string} selectedText   用户选中的纯文本
+ * @param {string} editedText     改写后的新文本
+ * @returns {string | null}        替换后的完整消息，匹配失败则返回 null
+ */
 const fuzzyFindAndReplace = (originalMessage, selectedText, editedText) => {
-    // 策略 1: 直接匹配
+    // 策略 1: 直接匹配（保留，应对原文本本来就不含 Markdown 的情况）
     if (originalMessage.includes(selectedText)) {
-        console.log('[Vibe Writer] 模糊回退-策略1命中: 直接匹配');
+        console.log('[Vibe Writer] 回退-策略 1 命中: 直接匹配');
         return originalMessage.replace(selectedText, editedText);
     }
-    // 策略 2: normalize 后定位 + 宽容正则
-    const normOrig = normalize(originalMessage);
-    const normSel = normalize(selectedText);
-    const normIdx = normOrig.indexOf(normSel);
-    if (normIdx !== -1) {
-        const chars = selectedText.split('');
-        let pattern = '';
-        for (let i = 0; i < chars.length; i++) {
-            const ch = chars[i];
-            if (/[*_~`]/.test(ch)) { pattern += '[*_~`]*'; }
-            else if (/\s/.test(ch)) { pattern += '\\s+'; }
-            else { pattern += '[*_~`]*' + escapeRegex(ch); }
-        }
-        pattern += '[*_~`]*';
-        try {
-            const flexRegex = new RegExp(pattern, 's');
-            if (flexRegex.test(originalMessage)) {
-                console.log('[Vibe Writer] 模糊回退-策略2命中');
-                return originalMessage.replace(flexRegex, editedText);
-            }
-        } catch (e) { /* ignore */ }
-    }
-    // 策略 3: 字符映射法
-    if (normIdx !== -1) {
-        const mapping = [];
-        let ni = 0;
-        for (let oi = 0; oi < originalMessage.length && ni <= normOrig.length; oi++) {
-            const ch = originalMessage[oi];
-            if (/[*_~`]/.test(ch)) continue;
-            if (/\s/.test(ch)) {
-                if (ni < normOrig.length && normOrig[ni] === ' ') {
-                    mapping[ni] = oi; ni++;
-                    while (oi + 1 < originalMessage.length && /\s/.test(originalMessage[oi + 1])) oi++;
-                }
-            } else { mapping[ni] = oi; ni++; }
-        }
-        const origStart = mapping[normIdx];
-        const normEnd = normIdx + normSel.length;
-        const origEnd = normEnd < mapping.length ? mapping[normEnd] : originalMessage.length;
-        if (origStart !== undefined && origEnd !== undefined && origStart < origEnd) {
-            console.log('[Vibe Writer] 模糊回退-策略3命中');
-            return originalMessage.substring(0, origStart) + editedText + originalMessage.substring(origEnd);
-        }
+    // 策略 2: 复用 findRawRange 双指针索引映射算法进行精准定位
+    const range = findRawRange(originalMessage, selectedText);
+    if (range && range.start < range.end) {
+        console.log('[Vibe Writer] 回退-策略 2 命中: findRawRange 匹配到物理区间', range);
+        return originalMessage.substring(0, range.start) + editedText + originalMessage.substring(range.end);
     }
     return null;
 };
@@ -1140,7 +1406,15 @@ const defaultSettings = {
             pattern: '/<think>[\\s\\S]*?<\\/think>\\n*/gi',
             replacement: ''
         }
-    ]
+    ],
+    // ---- 模型管理 ----
+    sync_with_st_model: true,       // true = 跟随酒馆主 API；false = 使用自定义 API
+    selected_st_model: '',           // 主 API 模式下选中的模型名
+    custom_api_url: '',              // 自定义 API 地址 (e.g. https://api.openai.com/v1)
+    custom_api_key: '',              // 自定义 API Key
+    custom_model_name: '',           // 自定义模型名称
+    custom_config_id: 'new',         // 当前选中的自定义配置 ID
+    saved_custom_configs: []         // 存储多个自定义配置的数组
 };
 
 let vibeSettings = { ...defaultSettings };
@@ -1159,9 +1433,15 @@ const getSettings = () => {
         console.warn('[Vibe Writer] getSettings fallback to defaults', e);
         vibeSettings = { ...defaultSettings };
     }
-    // 确保 custom_regexes 是数组
+    // 确保 核心数组 存在
     if (!Array.isArray(vibeSettings.custom_regexes)) {
         vibeSettings.custom_regexes = JSON.parse(JSON.stringify(defaultSettings.custom_regexes));
+    }
+    if (!Array.isArray(vibeSettings.saved_custom_configs)) {
+        vibeSettings.saved_custom_configs = [];
+    }
+    if (!vibeSettings.custom_config_id) {
+        vibeSettings.custom_config_id = 'new';
     }
     return vibeSettings;
 };
@@ -1273,7 +1553,88 @@ const initExtensionSettings = async () => {
                     </div>
                     <small class="vibe-hint" style="display:block;margin-bottom:6px;">对生成结果按顺序执行所有已启用的正则替换，可用于剥离 &lt;think&gt; 思维链等内容</small>
                     <div id="vibe_regex_list_container"></div>
-                    <div id="vibe_add_regex_btn" class="menu_button" style="margin-top:6px; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 5px 0;"><i class="fa-solid fa-plus"></i> 新建正则过滤</div>
+                    <div id="vibe_add_regex_btn" class="menu_button" style="margin-top:6px; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 5px 0; width:100% !important;"><i class="fa-solid fa-plus"></i> 新建正则过滤</div>
+                </div>
+
+                <!-- 模型管理 -->
+                <div class="setting_item" id="vibe_model_management_section">
+                    <div class="settings_label">
+                        <i class="fa-solid fa-microchip"></i> 模型管理
+                    </div>
+
+                    <!-- 模式切换开关 -->
+                    <label class="checkbox_label" style="margin-bottom:10px;">
+                        <input type="checkbox" id="vibe_sync_with_st_model" checked>
+                        <span>跟随酒馆主 API 模型</span>
+                    </label>
+
+                    <!-- Sync 模式：刷新主 API 模型列表 -->
+                    <div id="vibe_sync_model_section">
+                        <div style="display:flex; gap:5px; align-items:center; margin-bottom:4px;">
+                            <select id="vibe_st_model_select" class="text_pole" style="flex:1;">
+                                <option value="">—— 点击刷新加载模型列表 ——</option>
+                            </select>
+                            <div id="vibe_refresh_models" class="menu_button menu_button_icon" title="刷新模型列表" style="flex-shrink:0;">
+                                <i class="fa-solid fa-arrows-rotate"></i>
+                            </div>
+                        </div>
+                        <small class="vibe-hint">刷新后这里会列出当前酒馆主 API 可用的全部模型</small>
+                    </div>
+
+                    <!-- Custom 模式：自定义输入表单 -->
+                    <div id="vibe_custom_api_section" style="display:none; margin-top:8px;">
+                        <div style="display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid rgba(255,200,100,0.3);border-radius:8px;background:rgba(255,180,50,0.05);">
+                            <div>
+                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                                    <i class="fa-solid fa-list"></i> 选择自定义配置
+                                </label>
+                                <select id="vibe_custom_config_select" class="text_pole" style="width:100%;">
+                                    <option value="new">—— 新建自定义配置 ——</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                                    <i class="fa-solid fa-signature"></i> 配置别名
+                                </label>
+                                <input type="text" id="vibe_custom_config_name" class="text_pole"
+                                    placeholder="例如：gg公益站"
+                                    style="width:100%;">
+                            </div>
+                            <div>
+                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                                    <i class="fa-solid fa-globe"></i> API 地址
+                                </label>
+                                <input type="text" id="vibe_custom_api_url" class="text_pole"
+                                    placeholder="https://api.openai.com/v1"
+                                    style="width:100%;">
+                            </div>
+                            <div>
+                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                                    <i class="fa-solid fa-key"></i> API Key
+                                </label>
+                                <input type="password" id="vibe_custom_api_key" class="text_pole"
+                                    placeholder="sk-..."
+                                    style="width:100%;">
+                            </div>
+                            <div>
+                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                                    <i class="fa-solid fa-robot"></i> 模型名称
+                                </label>
+                                <input type="text" id="vibe_custom_model_name" class="text_pole"
+                                    placeholder="gpt-4o"
+                                    style="width:100%;">
+                            </div>
+                            <div style="display:flex; gap:8px; margin-top:4px; width:100%;">
+                                <div id="vibe_save_custom_api" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:6px; padding:6px 0; width:100% !important;">
+                                    <i class="fa-solid fa-floppy-disk"></i> 保存配置
+                                </div>
+                                <div id="vibe_delete_custom_api" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:6px; padding:6px 0; width:100% !important; background-color: rgba(255, 50, 50, 0.2); border-color: rgba(255, 50, 50, 0.4);">
+                                    <i class="fa-solid fa-trash"></i> 删除配置
+                                </div>
+                            </div>
+                        </div>
+                        <small class="vibe-hint" style="margin-top:4px;display:block;">自定义 API 将直接绕过酒馆内置通道，使用 OpenAI 兼容格式发起请求</small>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1312,7 +1673,23 @@ const initExtensionSettings = async () => {
         if (evSource && evTypes) {
             evSource.on(evTypes.MAIN_API_CHANGED, () => {
                 populatePresetSelector();
+                syncSTModels();
             });
+            if (evTypes.CHATCOMPLETION_SOURCE_CHANGED) {
+                evSource.on(evTypes.CHATCOMPLETION_SOURCE_CHANGED, () => {
+                    syncSTModels();
+                });
+            }
+            if (evTypes.CHATCOMPLETION_MODEL_CHANGED) {
+                evSource.on(evTypes.CHATCOMPLETION_MODEL_CHANGED, () => {
+                    syncSTModels();
+                });
+            }
+            if (evTypes.ONLINE_STATUS_CHANGED) {
+                evSource.on(evTypes.ONLINE_STATUS_CHANGED, () => {
+                    syncSTModels();
+                });
+            }
         }
     } catch (e) { /* ignore */ }
 
@@ -1366,6 +1743,127 @@ const syncSettingsUI = () => {
     $('#vibe_system_prompt').val(vibeSettings.system_prompt || '');
     // 正则列表
     renderVibeRegexList();
+
+    // 模型管理模式切换
+    const syncMode = vibeSettings.sync_with_st_model !== false; // default true
+    $('#vibe_sync_with_st_model').prop('checked', syncMode);
+    $('#vibe_sync_model_section').toggle(syncMode);
+    $('#vibe_custom_api_section').toggle(!syncMode);
+
+    // 1. 同步主 API 模型列表
+    syncSTModels();
+
+    // 2. 同步自定义 API 列表及表单
+    const $configSelect = $('#vibe_custom_config_select');
+    if ($configSelect.length) {
+        $configSelect.empty().append('<option value="new">—— 新建自定义配置 ——</option>');
+        if (Array.isArray(vibeSettings.saved_custom_configs)) {
+            vibeSettings.saved_custom_configs.forEach(cfg => {
+                if (cfg && cfg.id) {
+                    $configSelect.append(`<option value="${cfg.id}">${cfg.name || cfg.url || cfg.id}</option>`);
+                }
+            });
+        }
+        $configSelect.val(vibeSettings.custom_config_id || 'new');
+    }
+
+    const curId = vibeSettings.custom_config_id || 'new';
+    if (curId === 'new') {
+        $('#vibe_custom_config_name').val('');
+        $('#vibe_custom_api_url').val('');
+        $('#vibe_custom_api_key').val('');
+        $('#vibe_custom_model_name').val('');
+        $('#vibe_delete_custom_api').addClass('disabled').prop('disabled', true).css('opacity', 0.5);
+    } else {
+        const cfg = vibeSettings.saved_custom_configs.find(c => c.id === curId);
+        if (cfg) {
+            $('#vibe_custom_config_name').val(cfg.name || '');
+            $('#vibe_custom_api_url').val(cfg.url || '');
+            $('#vibe_custom_api_key').val(cfg.key || '');
+            $('#vibe_custom_model_name').val(cfg.model || '');
+            $('#vibe_delete_custom_api').removeClass('disabled').prop('disabled', false).css('opacity', 1.0);
+        }
+    }
+};
+
+// 获取并同步酒馆当前的 model 列表
+const syncSTModels = () => {
+    try {
+        const ST = window.SillyTavern?.getContext?.();
+        const source = ST?.chatCompletionSettings?.chat_completion_source;
+        if (!source) return;
+
+        const getActiveModelSelector = (src) => {
+            const map = {
+                'openai': '#model_openai_select',
+                'claude': '#model_claude_select',
+                'openrouter': '#model_openrouter_select',
+                'makersuite': '#model_google_select',
+                'vertexai': '#model_vertexai_select',
+                'mistralai': '#model_mistralai_select',
+                'cohere': '#model_cohere_select',
+                'perplexity': '#model_perplexity_select',
+                'groq': '#model_groq_select',
+                'chutes': '#model_chutes_select',
+                'siliconflow': '#model_siliconflow_select',
+                'minimax': '#model_minimax_select',
+                'electronhub': '#model_electronhub_select',
+                'nanogpt': '#model_nanogpt_select',
+                'deepseek': '#model_deepseek_select',
+                'aimlapi': '#model_aimlapi_select',
+                'xai': '#model_xai_select',
+                'pollinations': '#model_pollinations_select',
+                'moonshot': '#model_moonshot_select',
+                'fireworks': '#model_fireworks_select',
+                'cometapi': '#model_cometapi_select',
+                'custom': '#model_custom_select, #custom_model_id',
+                'zai': '#model_zai_select',
+                'workers_ai': '#model_workers_ai_select'
+            };
+            return map[src] || null;
+        };
+
+        const selector = getActiveModelSelector(source);
+        const $select = $('#vibe_st_model_select');
+        if (!$select.length) return;
+
+        $select.empty();
+        let optionsCount = 0;
+
+        if (selector) {
+            $(selector).find('option').each(function() {
+                const val = $(this).val();
+                const text = $(this).text();
+                if (val) {
+                    $select.append(`<option value="${val}">${text}</option>`);
+                    optionsCount++;
+                }
+            });
+        }
+
+        if (optionsCount > 0) {
+            if (vibeSettings.selected_st_model && $select.find(`option[value="${vibeSettings.selected_st_model}"]`).length) {
+                $select.val(vibeSettings.selected_st_model);
+            } else {
+                const activeModel = ST?.getChatCompletionModel?.();
+                if (activeModel && $select.find(`option[value="${activeModel}"]`).length) {
+                    $select.val(activeModel);
+                    vibeSettings.selected_st_model = activeModel;
+                    saveSettings();
+                } else {
+                    vibeSettings.selected_st_model = $select.val();
+                    saveSettings();
+                }
+            }
+        } else {
+            $select.append('<option value="">—— 点击右侧刷新加载模型 ——</option>');
+            if (vibeSettings.selected_st_model) {
+                $select.append(`<option value="${vibeSettings.selected_st_model}" selected>${vibeSettings.selected_st_model} (已保存)</option>`);
+            }
+        }
+    } catch (e) {
+        console.warn('[Vibe Writer] syncSTModels error', e);
+    }
 };
 
 // 绑定设置面板事件
@@ -1470,6 +1968,193 @@ const bindSettingsEvents = () => {
         populatePresetSelector();
         syncSettingsUI();
         toastr.success('预设列表已刷新');
+    });
+
+    // ── 模型管理事件 ──
+
+    // 切换跟随主API / 自定义API 模式
+    $(document).on('change', '#vibe_sync_with_st_model', function () {
+        const checked = $(this).prop('checked');
+        vibeSettings.sync_with_st_model = checked;
+        $('#vibe_sync_model_section').toggle(checked);
+        $('#vibe_custom_api_section').toggle(!checked);
+        saveSettings();
+        if (checked) {
+            syncSTModels();
+        }
+    });
+
+    // 刷新主API模型列表 (通过调用酒馆内置的 status endpoint)
+    $(document).on('click', '#vibe_refresh_models', async function () {
+        const $btn = $(this);
+        const $icon = $btn.find('i');
+        $icon.addClass('fa-spin');
+        $btn.prop('disabled', true);
+
+        const $select = $('#vibe_st_model_select');
+        $select.empty().append('<option value="">正在从酒馆接口拉取...</option>');
+
+        try {
+            const ST = window.SillyTavern?.getContext?.();
+            if (!ST) throw new Error('无法连接到酒馆全局上下文');
+
+            const oai = ST.chatCompletionSettings || {};
+            const source = oai.chat_completion_source;
+            if (!source) throw new Error('酒馆当前未选择任何 API 来源');
+
+            // 构造状态请求体 (与酒馆自带的 status 逻辑完全一致)
+            const payload = {
+                reverse_proxy: oai.reverse_proxy,
+                proxy_password: oai.proxy_password,
+                chat_completion_source: source,
+            };
+            if (source === 'custom') {
+                payload.custom_url = oai.custom_url;
+                payload.custom_include_headers = oai.custom_include_headers;
+            }
+            if (source === 'azure_openai') {
+                payload.azure_base_url = oai.azure_base_url;
+                payload.azure_deployment_name = oai.azure_deployment_name;
+                payload.azure_api_version = oai.azure_api_version;
+            }
+            if (source === 'siliconflow') {
+                payload.siliconflow_endpoint = oai.siliconflow_endpoint;
+            }
+            if (source === 'minimax') {
+                payload.minimax_endpoint = oai.minimax_endpoint;
+            }
+            if (source === 'workers_ai') {
+                payload.workers_ai_account_id = oai.workers_ai_account_id;
+            }
+
+            const response = await fetch('/api/backends/chat-completions/status', {
+                method: 'POST',
+                headers: ST.getRequestHeaders?.() || { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                cache: 'no-cache',
+            });
+
+            if (!response.ok) {
+                throw new Error(`酒馆后端接口返回错误 (${response.status})`);
+            }
+
+            // 稍等 150ms 确保酒馆自身 JS 已响应并重绘了 DOM 的 Select 下拉框
+            await new Promise(r => setTimeout(r, 150));
+
+            // 同步并加载
+            syncSTModels();
+
+            // 如果更新完后下拉列表里有内容
+            const options = $select.find('option').filter(function() { return $(this).val(); });
+            if (options.length > 0) {
+                toastr.success(`已成功同步并加载 ${options.length} 个模型！`);
+            } else {
+                toastr.warning('连接成功，但主 API 未返回任何可用模型。');
+            }
+        } catch (e) {
+            console.error('[Vibe Writer] refresh models error', e);
+            toastr.error('刷新失败: ' + e.message);
+            // 失败时也同步一下，看能否从 DOM 中捞到缓存
+            syncSTModels();
+        } finally {
+            $icon.removeClass('fa-spin');
+            $btn.prop('disabled', false);
+        }
+    });
+
+    // 选中主API模型
+    $(document).on('change', '#vibe_st_model_select', function () {
+        vibeSettings.selected_st_model = $(this).val();
+        saveSettings();
+    });
+
+    // 选择不同的自定义 API 配置
+    $(document).on('change', '#vibe_custom_config_select', function () {
+        const val = $(this).val();
+        vibeSettings.custom_config_id = val;
+        if (val !== 'new' && Array.isArray(vibeSettings.saved_custom_configs)) {
+            const cfg = vibeSettings.saved_custom_configs.find(c => c.id === val);
+            if (cfg) {
+                vibeSettings.custom_api_url = cfg.url || '';
+                vibeSettings.custom_api_key = cfg.key || '';
+                vibeSettings.custom_model_name = cfg.model || '';
+            }
+        } else {
+            vibeSettings.custom_api_url = '';
+            vibeSettings.custom_api_key = '';
+            vibeSettings.custom_model_name = '';
+        }
+        saveSettings();
+        syncSettingsUI();
+    });
+
+    // 保存自定义API配置 (增/改)
+    $(document).on('click', '#vibe_save_custom_api', function () {
+        const name = $('#vibe_custom_config_name').val().trim();
+        const url = $('#vibe_custom_api_url').val().trim();
+        const key = $('#vibe_custom_api_key').val().trim();
+        const model = $('#vibe_custom_model_name').val().trim();
+
+        if (!name) { toastr.error('请填写配置别名'); return; }
+        if (!url) { toastr.error('请填写 API 地址'); return; }
+        if (!model) { toastr.error('请填写模型名称'); return; }
+
+        let curId = vibeSettings.custom_config_id || 'new';
+        if (curId === 'new') {
+            // 新建
+            curId = 'cfg_' + Date.now();
+            if (!Array.isArray(vibeSettings.saved_custom_configs)) {
+                vibeSettings.saved_custom_configs = [];
+            }
+            vibeSettings.saved_custom_configs.push({
+                id: curId,
+                name: name,
+                url: url,
+                key: key,
+                model: model
+            });
+            vibeSettings.custom_config_id = curId;
+        } else {
+            // 编辑
+            const cfg = vibeSettings.saved_custom_configs.find(c => c.id === curId);
+            if (cfg) {
+                cfg.name = name;
+                cfg.url = url;
+                cfg.key = key;
+                cfg.model = model;
+            }
+        }
+
+        // 更新活跃配置
+        vibeSettings.custom_api_url = url;
+        vibeSettings.custom_api_key = key;
+        vibeSettings.custom_model_name = model;
+
+        saveSettings();
+        syncSettingsUI();
+        toastr.success('自定义 API 配置已成功保存！');
+    });
+
+    // 删除选中的自定义配置
+    $(document).on('click', '#vibe_delete_custom_api', function () {
+        const curId = vibeSettings.custom_config_id;
+        if (!curId || curId === 'new') return;
+
+        if (Array.isArray(vibeSettings.saved_custom_configs)) {
+            const idx = vibeSettings.saved_custom_configs.findIndex(c => c.id === curId);
+            if (idx !== -1) {
+                vibeSettings.saved_custom_configs.splice(idx, 1);
+            }
+        }
+
+        vibeSettings.custom_config_id = 'new';
+        vibeSettings.custom_api_url = '';
+        vibeSettings.custom_api_key = '';
+        vibeSettings.custom_model_name = '';
+
+        saveSettings();
+        syncSettingsUI();
+        toastr.success('自定义配置已成功删除！');
     });
 };
 
