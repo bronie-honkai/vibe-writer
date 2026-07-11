@@ -3,7 +3,7 @@
 [![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-green.svg)]()
 
-## 📝 2.0.0 更新简讯
+## 📝 2.0.0 更新简讯`2026/7/11`
 
 Vibe Writer 迎来了 **v2.0.0 重大版本更新**！本次更新彻底优化了移动端体验，引入了更精准的物理区间选定与长按加速步进交互，让划词改写在各种端上都达到极度顺滑、精准的状态。
 
