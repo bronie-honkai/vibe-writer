@@ -6,6 +6,15 @@ let selectedText = "";
 let targetMesId = null;
 let generatedTextCache = "";
 
+// 设备类型判定：触摸优先，宽度兜底
+const isMobileDevice = () => {
+    const hasTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    return hasTouch && window.innerWidth < 768;
+};
+
+// 选区防抖计时器（移动端长按拖动手柄期间防止按钮位置抖动）
+let vibeSelectionDebounce = null;
+
 // 正则解析辅助函数：支持 /pattern/flags 格式字符串
 const parseRegexString = (regexStr) => {
     try {
@@ -16,6 +25,294 @@ const parseRegexString = (regexStr) => {
         console.error('[Vibe Writer] Regex parsing error:', e);
         return null;
     }
+};
+
+// ================= UI 初始化 =================
+
+// 辅助函数：生成模态框高级设置项紧凑 HTML
+const getMoreSettingsHtml = (suffix) => {
+    return `
+    <div class="vibe-writer-settings-compact" style="display:flex;flex-direction:column;gap:10px;font-size:0.9em;text-align:left;color:var(--smart-theme-body-color);">
+        <!-- 全局配置导入/导出 -->
+        <div class="setting_item">
+            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+                <i class="fa-solid fa-sliders"></i> 全局配置
+            </div>
+            <div style="display:flex; gap:6px; width:100%;">
+                <div id="vibe_config_import${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 4px 0; font-size:0.85em; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; background:rgba(255,255,255,0.05);">
+                    <i class="fa-solid fa-file-import"></i> 导入配置
+                </div>
+                <div id="vibe_config_export${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 4px 0; font-size:0.85em; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; background:rgba(255,255,255,0.05);">
+                    <i class="fa-solid fa-file-export"></i> 导出配置
+                </div>
+            </div>
+        </div>
+
+        <!-- 预设管理 -->
+        <div class="setting_item">
+            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+                <i class="fa-solid fa-gears"></i> 预设管理
+            </div>
+            <label class="checkbox_label" style="display:flex;align-items:center;gap:6px;margin-bottom:4px;cursor:pointer;">
+                <input type="checkbox" id="vibe_use_st_preset${suffix}">
+                <span>启用酒馆预设进行改写</span>
+            </label>
+            <div style="display:flex; gap:5px; align-items:center;">
+                <select id="vibe_st_preset_select${suffix}" class="text_pole" style="flex:1;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);" disabled>
+                    <option value="">-- 请选择预设 --</option>
+                </select>
+                <div id="vibe_refresh_presets${suffix}" class="menu_button menu_button_icon" title="刷新预设列表" style="padding:4px 8px;border:1px solid var(--smart-theme-border-color);border-radius:4px;cursor:pointer;background:rgba(255,255,255,0.05);">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- 系统提示词 -->
+        <div class="setting_item" id="vibe_sysprompt_section${suffix}">
+            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+                <i class="fa-solid fa-scroll"></i> 系统提示词
+            </div>
+            <textarea id="vibe_system_prompt${suffix}" class="text_pole textarea_compact" rows="3" style="width:100%;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;resize:vertical;"></textarea>
+        </div>
+
+        <!-- 输出正则过滤 -->
+        <div class="setting_item">
+            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+                <i class="fa-solid fa-filter"></i> 输出正则过滤
+            </div>
+            <div id="vibe_regex_list_container${suffix}"></div>
+            <div id="vibe_add_regex_btn${suffix}" class="menu_button" style="margin-top:4px; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 4px 0; width:100%; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; font-size:0.85em; background:rgba(255,255,255,0.05);"><i class="fa-solid fa-plus"></i> 新建正则过滤</div>
+        </div>
+
+        <!-- 模型管理 -->
+        <div class="setting_item" id="vibe_model_management_section${suffix}">
+            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+                <i class="fa-solid fa-microchip"></i> 模型管理
+            </div>
+
+            <!-- 模式切换开关 -->
+            <label class="checkbox_label" style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;">
+                <input type="checkbox" id="vibe_sync_with_st_model${suffix}" checked>
+                <span>跟随酒馆主 API 模型</span>
+            </label>
+
+            <!-- Sync 模式 -->
+            <div id="vibe_sync_model_section${suffix}">
+                <div style="display:flex; gap:5px; align-items:center;">
+                    <select id="vibe_st_model_select${suffix}" class="text_pole" style="flex:1;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);">
+                        <option value="">—— 点击刷新加载模型列表 ——</option>
+                    </select>
+                    <div id="vibe_refresh_models${suffix}" class="menu_button menu_button_icon" title="刷新模型列表" style="padding:4px 8px;border:1px solid var(--smart-theme-border-color);border-radius:4px;cursor:pointer;flex-shrink:0;background:rgba(255,255,255,0.05);">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Custom 模式 -->
+            <div id="vibe_custom_api_section${suffix}" style="display:none; margin-top:6px;">
+                <div style="display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid rgba(255,200,100,0.3);border-radius:6px;background:rgba(255,180,50,0.05);">
+                    <div>
+                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">选择自定义配置</label>
+                        <select id="vibe_custom_config_select${suffix}" class="text_pole" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);">
+                            <option value="new">—— 新建自定义配置 ——</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">配置别名</label>
+                        <input type="text" id="vibe_custom_config_name${suffix}" class="text_pole" placeholder="例如：Gemini中转站" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">API 地址</label>
+                        <input type="text" id="vibe_custom_api_url${suffix}" class="text_pole" placeholder="https://api.openai.com/v1" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">API Key</label>
+                        <input type="password" id="vibe_custom_api_key${suffix}" class="text_pole" placeholder="sk-..." style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">模型名称</label>
+                        <input type="text" id="vibe_custom_model_name${suffix}" class="text_pole" placeholder="gpt-4o" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    </div>
+                    <div style="display:flex; gap:6px; margin-top:4px; width:100%;">
+                        <div id="vibe_save_custom_api${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:4px; padding:4px 0; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; background:rgba(255,255,255,0.05);">
+                            <i class="fa-solid fa-floppy-disk"></i> 保存配置
+                        </div>
+                        <div id="vibe_delete_custom_api${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:4px; padding:4px 0; border:1px solid rgba(255, 50, 50, 0.4); border-radius:4px; cursor:pointer; background-color: rgba(255, 50, 50, 0.1); color: #ff5555;">
+                            <i class="fa-solid fa-trash"></i> 删除配置
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 二次确认 -->
+        <div class="setting_item">
+            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+                <i class="fa-solid fa-shield-halved"></i> 操作保护
+            </div>
+            <label class="checkbox_label" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" id="vibe_confirm_before_apply${suffix}">
+                <span>开启二次确认（防止手滑误触"应用"）</span>
+            </label>
+        </div>
+    </div>
+    `;
+};
+
+// 在 DOM 渲染的 text 里根据 Selection Range 精确找物理 offset
+const getSelectionOffsets = (mesBlockElement, range) => {
+    let startOffset = 0;
+    const findOffsets = (node) => {
+        if (node === range.startContainer) {
+            startOffset += range.startOffset;
+            return true;
+        }
+        if (node.nodeType === Node.TEXT_NODE) {
+            startOffset += node.textContent.length;
+        } else {
+            for (let i = 0; i < node.childNodes.length; i++) {
+                if (findOffsets(node.childNodes[i])) return true;
+            }
+        }
+        return false;
+    };
+    findOffsets(mesBlockElement);
+    return { start: startOffset, end: startOffset + range.toString().length };
+};
+
+// 更新当前模态框选区相关 UI 状态
+const updateSelectionUI = () => {
+    const isMobile = $("#vibe-modal-mobile").hasClass("active");
+    const activeModal = isMobile ? $("#vibe-modal-mobile") : $("#vibe-modal");
+    const pickActive = (baseId) => {
+        let $el = activeModal.find('#' + baseId);
+        if ($el.length) return $el;
+        return activeModal.find('#' + baseId + '-mobile');
+    };
+
+    const cnt = selectedText.length;
+    pickActive('vibe-selected-count').text(cnt);
+    const displayOriginal = selectedText.length > 100 ? selectedText.substring(0, 100) + "..." : selectedText;
+    pickActive('vibe-preview-text').text(`"${displayOriginal}"`);
+
+    const autoMin = Math.max(1, Math.floor(cnt * 0.9));
+    const autoMax = Math.max(1, Math.ceil(cnt * 1.1));
+
+    const $outMin = pickActive('vibe-out-min');
+    const $outMax = pickActive('vibe-out-max');
+    const curMin = parseInt($outMin.val(), 10);
+    const curMax = parseInt($outMax.val(), 10);
+
+    const prevAutoMin = activeModal.data('vibe-prev-automin') || 0;
+    const prevAutoMax = activeModal.data('vibe-prev-automax') || 0;
+
+    if (cnt > 0 && ((!curMin && !curMax) || (curMin === prevAutoMin && curMax === prevAutoMax))) {
+        $outMin.val(autoMin);
+        $outMax.val(autoMax);
+        activeModal.data('vibe-prev-automin', autoMin);
+        activeModal.data('vibe-prev-automax', autoMax);
+    }
+
+    pickActive('vibe-output-count').text(0);
+    pickActive('vibe-gen-btn').prop('disabled', cnt === 0);
+};
+
+// 选区边界调整逻辑
+const adjustBoundary = (side, delta) => {
+    const activeModal = $("#vibe-modal-mobile").hasClass("active") ? $("#vibe-modal-mobile") : $("#vibe-modal");
+    const data = activeModal.data("vibe-selection-data");
+    if (!data || !data.fullText) return;
+
+    // ── 优先使用锁定的原始 Markdown 物理区间 ──
+    if (data.rawStart !== null && data.rawStart !== undefined &&
+        data.rawEnd   !== null && data.rawEnd   !== undefined &&
+        data.origMsgText) {
+
+        const raw = data.origMsgText;
+        const MD_SYMBOLS = /^[*_~`]+/;
+        let RS = data.rawStart;
+        let RE = data.rawEnd;
+        let S  = data.start;
+        let E  = data.end;
+        const rawLen  = raw.length;
+        const fullLen = data.fullText.length;
+
+        if (side === 'left') {
+            if (delta < 0) {
+                // 左边界向左扩展：先跳 1 步，再跳过连续 markdown 符号
+                let newRS = Math.max(0, RS - 1);
+                const skipped = MD_SYMBOLS.exec(raw.slice(0, newRS).split('').reverse().join(''));
+                if (skipped) newRS = Math.max(0, newRS - skipped[0].length);
+                const moved = RS - newRS;
+                RS = newRS;
+                S  = Math.max(0, S - moved);
+            } else {
+                // 左边界向右收缩
+                let newRS = Math.min(RE - 1, RS + 1);
+                const skipped = MD_SYMBOLS.exec(raw.slice(newRS));
+                if (skipped) newRS = Math.min(RE - 1, newRS + skipped[0].length);
+                const moved = newRS - RS;
+                RS = newRS;
+                S  = Math.min(E - 1, S + moved);
+            }
+        } else if (side === 'right') {
+            if (delta < 0) {
+                // 右边界向左收缩
+                let newRE = Math.max(RS + 1, RE - 1);
+                const tail = raw.slice(newRE);
+                const skipped = MD_SYMBOLS.exec(tail.split('').reverse().join(''));
+                if (skipped) newRE = Math.max(RS + 1, newRE - skipped[0].length);
+                const moved = RE - newRE;
+                RE = newRE;
+                E  = Math.max(S + 1, E - moved);
+            } else {
+                // 右边界向右扩展
+                let newRE = Math.min(rawLen, RE + 1);
+                const skipped = MD_SYMBOLS.exec(raw.slice(newRE));
+                if (skipped) newRE = Math.min(rawLen, newRE + skipped[0].length);
+                const moved = newRE - RE;
+                RE = newRE;
+                E  = Math.min(fullLen, E + moved);
+            }
+        }
+
+        data.rawStart = RS;
+        data.rawEnd   = RE;
+        data.start    = S;
+        data.end      = E;
+        $("#vibe-modal, #vibe-modal-mobile").data("vibe-selection-data", data);
+
+        // 从原始 Markdown 截取后浅层剥离符号，用作展示文字
+        selectedText = normalize(raw.substring(RS, RE));
+        updateSelectionUI();
+        return;
+    }
+
+    // ── 兜底：rawStart/rawEnd 不可用时沿用旧的 fullText substring 逻辑 ──
+    let S = data.start;
+    let E = data.end;
+    const len = data.fullText.length;
+
+    if (side === 'left') {
+        if (delta < 0) {
+            S = Math.max(0, S - 1);
+        } else {
+            S = Math.min(E - 1, S + 1);
+        }
+    } else if (side === 'right') {
+        if (delta < 0) {
+            E = Math.max(S + 1, E - 1);
+        } else {
+            E = Math.min(len, E + 1);
+        }
+    }
+
+    data.start = S;
+    data.end = E;
+    $("#vibe-modal, #vibe-modal-mobile").data("vibe-selection-data", data);
+
+    selectedText = data.fullText.substring(S, E);
+    updateSelectionUI();
 };
 
 // ================= UI 初始化 =================
@@ -76,11 +373,28 @@ const initVibeUI = () => {
                             <label style="width:50px;">上限:</label>
                             <input type="number" id="vibe-out-max" value="0" style="flex:1;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
                         </div>
+                        <!-- 展开更多设置项 -->
+                        <div class="vibe-toggle-more-settings" style="cursor:pointer;padding:6px;margin-top:6px;border-radius:4px;background:rgba(255,255,255,0.05);text-align:center;font-size:0.85em;border:1px solid rgba(255,255,255,0.1);">
+                            <i class="fa-solid fa-chevron-down"></i> 展开更多设置项
+                        </div>
+                        <div class="vibe-more-settings-container" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.15);"></div>
                     </div>
                 </div>
 
                 <div class="vibe-original-box" id="vibe-preview-text">...</div>
-
+                <!-- 选区边界微调控件 -->
+                <div class="vibe-boundary-adjust-bar" style="display:flex; justify-content:space-between; align-items:center; margin: 6px 0; font-size: 0.85em; opacity: 0.9;">
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <span style="opacity:0.7;">左边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-left-dec" title="向左扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-left-inc" title="向右缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <span style="opacity:0.7;">右边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-right-dec" title="向左缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-right-inc" title="向右扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                    </div>
+                </div>
 
                 <textarea id="vibe-input" class="vibe-input" placeholder="输入指令 (例: '描写得更生动一点' / '改为心理活动')"></textarea>
 
@@ -104,15 +418,6 @@ const initVibeUI = () => {
     // 添加独立的移动端模态（与 PC 模态独立，供小屏设备使用）
     const mobileModalHtml = `
         <div id="vibe-modal-mobile">
-            <!-- 四角拉伸手柄 -->
-            <div class="vibe-resize-handle vibe-resize-tl"></div>
-            <div class="vibe-resize-handle vibe-resize-tr"></div>
-            <div class="vibe-resize-handle vibe-resize-bl"></div>
-            <div class="vibe-resize-handle vibe-resize-br"></div>
-
-            <div class="vibe-mobile-handle" id="vibe-mobile-resize-mobile">
-                <div class="vibe-mobile-handle-bar"></div>
-            </div>
             <div class="vibe-header" id="vibe-drag-header-mobile">
                 <span class="vibe-title"><i class="fa-solid fa-pen-nib"></i> 局部重写</span>
                 <button class="vibe-close-btn" id="vibe-close-mobile">×</button>
@@ -134,10 +439,27 @@ const initVibeUI = () => {
                         <div>下限: <input type="number" id="vibe-out-min-mobile" value="0" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
                         <div>上限: <input type="number" id="vibe-out-max-mobile" value="0" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
                     </div>
+                    <!-- 展开更多设置项 -->
+                    <div class="vibe-toggle-more-settings" style="cursor:pointer;padding:6px;margin-top:6px;border-radius:4px;background:rgba(255,255,255,0.05);text-align:center;font-size:0.85em;border:1px solid rgba(255,255,255,0.1);">
+                        <i class="fa-solid fa-chevron-down"></i> 展开更多设置项
+                    </div>
+                    <div class="vibe-more-settings-container" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.15);"></div>
                 </div>
 
                 <div class="vibe-original-box" id="vibe-preview-text-mobile">...</div>
-
+                <!-- 选区边界微调控件 -->
+                <div class="vibe-boundary-adjust-bar" style="display:flex; justify-content:space-between; align-items:center; margin: 6px 0; font-size: 0.85em; opacity: 0.9;">
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <span style="opacity:0.7;">左边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-left-dec" title="向左扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-left-inc" title="向右缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <span style="opacity:0.7;">右边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-right-dec" title="向左缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-right-inc" title="向右扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                    </div>
+                </div>
 
                 <textarea id="vibe-input-mobile" class="vibe-input" placeholder="输入指令 (例: '描写得更生动一点')"></textarea>
 
@@ -157,6 +479,11 @@ const initVibeUI = () => {
     $("body").append(mobileModalHtml);
 
     const modal = $("#vibe-modal");
+
+    // 填充模态框高级设置项紧凑 HTML
+    modal.find(".vibe-more-settings-container").html(getMoreSettingsHtml("_modal"));
+    $("#vibe-modal-mobile").find(".vibe-more-settings-container").html(getMoreSettingsHtml("_modal_mobile"));
+
     bindInteractions(btn, modal);
     console.log("[Vibe Writer] v1.2.0 Loaded: TavernHelper API + Full-area Drag");
 };
@@ -171,7 +498,7 @@ const bindInteractions = (btn, modal) => {
             console.log('[Vibe] Keyboard shortcut triggered: Ctrl + Alt + V');
             
             // 自动判断视口决定唤起哪个模态框
-            if (window.innerWidth < 768) {
+            if (isMobileDevice()) {
                 const mobileModal = $("#vibe-modal-mobile");
                 if (mobileModal.length) openModal(mobileModal);
             } else {
@@ -189,6 +516,96 @@ const bindInteractions = (btn, modal) => {
         modal.removeClass('active');
     });
 
+    // 选区边界微调事件绑定（支持长按连续调整，越按越快）
+    const LONG_PRESS_DELAY   = 400;  // ms：超过此时间视为长按
+    const REPEAT_INITIAL_MS  = 150;  // 长按初始重复间隔
+    const REPEAT_FAST_MS     = 60;   // 长按最高速重复间隔
+    const REPEAT_ACCEL_STEPS = 8;    // 经过多少次重复后达到最高速
+
+    // 附加长按步进器到一个按钮元素
+    const bindStepButton = (selector, side, delta) => {
+        let pressTimer   = null;  // 长按延迟计时器
+        let repeatTimer  = null;  // 重复调用计时器
+        let repeatCount  = 0;     // 已重复次数（用于加速）
+        let touchActive  = false; // 是否由 touch 触发（防止 touch+mouse 双触发）
+
+        const stopRepeat = () => {
+            clearTimeout(pressTimer);
+            clearInterval(repeatTimer);
+            pressTimer  = null;
+            repeatTimer = null;
+            repeatCount = 0;
+        };
+
+        const startRepeat = () => {
+            // 立即调整一次（长按开始）
+            adjustBoundary(side, delta);
+            repeatCount = 0;
+            // 用 setTimeout 模拟变速重复（setInterval 不支持动态间隔）
+            const scheduleNext = () => {
+                repeatCount++;
+                // 线性插值：从 INITIAL 逐渐缩短到 FAST
+                const t = Math.min(repeatCount / REPEAT_ACCEL_STEPS, 1);
+                const interval = Math.round(REPEAT_INITIAL_MS + t * (REPEAT_FAST_MS - REPEAT_INITIAL_MS));
+                repeatTimer = setTimeout(() => {
+                    adjustBoundary(side, delta);
+                    scheduleNext();
+                }, interval);
+            };
+            scheduleNext();
+        };
+
+        $(document).on('mousedown', selector, function (e) {
+            if (touchActive) return; // touch 已处理，忽略 mouse 事件
+            e.preventDefault(); e.stopPropagation();
+            stopRepeat();
+            // 短按：立即调整一次
+            adjustBoundary(side, delta);
+            // 超过 LONG_PRESS_DELAY 后开始连续调整
+            pressTimer = setTimeout(startRepeat, LONG_PRESS_DELAY);
+        });
+
+        $(document).on('mouseup mouseleave', selector, function () {
+            stopRepeat();
+        });
+
+        // touchstart 必须用原生 addEventListener + { passive: false } 注册，
+        // 否则浏览器会将其当作 passive listener，导致 preventDefault() 静默失效，
+        // 系统长按菜单/手势会抢走这次触摸，连续调整无法工作。
+        // 用 CSS selector 手动过滤 target，等效于 jQuery 事件委托。
+        document.addEventListener('touchstart', function (e) {
+            const target = e.target.closest(selector);
+            if (!target) return;
+            touchActive = true;
+            e.preventDefault();
+            e.stopPropagation();
+            stopRepeat();
+            adjustBoundary(side, delta);
+            pressTimer = setTimeout(startRepeat, LONG_PRESS_DELAY);
+        }, { passive: false });
+
+        $(document).on('touchend touchcancel', selector, function () {
+            stopRepeat();
+            // 短暂延迟后重置 touchActive，避免立即跟随的 mousedown 误触
+            setTimeout(() => { touchActive = false; }, 400);
+        });
+    };
+
+    bindStepButton('.vibe-adjust-left-dec',  'left',  -1);
+    bindStepButton('.vibe-adjust-left-inc',  'left',   1);
+    bindStepButton('.vibe-adjust-right-dec', 'right', -1);
+    bindStepButton('.vibe-adjust-right-inc', 'right',  1);
+
+    // 展开更多设置项折叠逻辑
+    $(document).on('click', '.vibe-toggle-more-settings', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        const $container = $(this).siblings(".vibe-more-settings-container");
+        const isVisible = $container.is(":visible");
+        $container.slideToggle(200);
+        $(this).find('i').toggleClass('fa-chevron-down fa-chevron-up');
+        $(this).html(isVisible ? '<i class="fa-solid fa-chevron-down"></i> 展开更多设置项' : '<i class="fa-solid fa-chevron-up"></i> 收起设置项');
+    });
+
     // 联动同步与可折叠菜单逻辑
     modal.find("#vibe-toggle-settings").on("click", function() {
         modal.find("#vibe-settings-drawer").slideToggle(200);
@@ -199,9 +616,7 @@ const bindInteractions = (btn, modal) => {
     const $outMin = modal.find('#vibe-out-min');
     const $outMax = modal.find('#vibe-out-max');
 
-    $ctxNumber.on("input", function () { });
-    $outMin.on('input', function () { });
-    $outMax.on('input', function () { });
+
 
     // 监听输出框变化，允许手动编辑后直接应用
     const $diffView = modal.find('#vibe-diff-view');
@@ -217,37 +632,175 @@ const bindInteractions = (btn, modal) => {
 
     // 划词监听 - 即使模态打开也更新预览
     document.addEventListener("selectionchange", () => {
-        const selection = window.getSelection();
-        if (!selection.rangeCount) {
-            // 选区完全消失，隐藏按钮
-            btn.hide();
-            return;
-        }
+        // ── 移动端：所有决策（显示 or 隐藏）都推迟到防抖回调里执行。
+        //   回调触发时重新调用 window.getSelection() 取最新选区，
+        //   以"最终稳定态"为准做判断，彻底避免长按拖选过程中浏览器/
+        //   系统产生的中间态事件（rangeCount 瞬间为 0 / text 瞬间为空）
+        //   同步触发隐藏逻辑、打断尚未到期的 showFloatButton 调度。
+        if (isMobileDevice()) {
+            clearTimeout(vibeSelectionDebounce);
+            vibeSelectionDebounce = setTimeout(() => {
+                // ── 防抖到期，重新读取最新选区状态 ──
+                const sel = window.getSelection();
+                if (!sel || !sel.rangeCount) {
+                    btn.hide();
+                    return;
+                }
 
-        const text = selection.toString().trim();
-        if (text.length > 1) {
-            const range = selection.getRangeAt(0);
-            const mesBlock = $(range.commonAncestorContainer).closest(".mes_text");
+                const text = sel.toString().trim();
+                if (text.length < 1) {
+                    const isAnyModalActive = $("#vibe-modal").hasClass("active") || $("#vibe-modal-mobile").hasClass("active");
+                    if (!btn.is(":hover") || isAnyModalActive) btn.hide();
+                    return;
+                }
 
-            if (mesBlock.length) {
-                // 消息区域内的有效选区
+                const range = sel.getRangeAt(0);
+                const mesBlock = $(range.commonAncestorContainer).closest(".mes_text");
+                if (!mesBlock.length) {
+                    const isAnyModalActive = $("#vibe-modal").hasClass("active") || $("#vibe-modal-mobile").hasClass("active");
+                    if (!btn.is(":hover") || isAnyModalActive) btn.hide();
+                    return;
+                }
+
+                // 选区有效，更新状态变量（避免中间态污染）
                 selectedRange = range;
                 selectedText = text;
                 const mesDiv = mesBlock.closest(".mes");
                 targetMesId = mesDiv.attr("mesid") || mesDiv.attr("id");
 
+                // 初始化物理选区偏移，用于边界微调
+                const fullText = mesBlock.text();
+                const offsets = getSelectionOffsets(mesBlock[0], range);
+                // 同时锁定原始 Markdown 物理区间（rawStart/rawEnd），避免后续重新模糊搜索
+                // 使用与 runGeneration 完全相同的取数路径（TavernHelper.getChatMessages），
+                // 确保选中时锁定坐标与生成时应用坐标面对的是同一份字符串。
+                const _rawMesId     = mesDiv.attr("mesid") || mesDiv.attr("id");
+                const _rawIdx       = parseInt(_rawMesId, 10);
+                let _origMsgText = '';
+                if (typeof TavernHelper !== 'undefined' && !isNaN(_rawIdx)) {
+                    const _msgs = TavernHelper.getChatMessages(_rawIdx);
+                    _origMsgText = (_msgs && _msgs.length) ? _msgs[0].message : '';
+                }
+                const _leftCtx     = fullText.substring(Math.max(0, offsets.start - 30), offsets.start);
+                const _rightCtx    = fullText.substring(offsets.end, offsets.end + 30);
+                const _initialRange = _origMsgText ? findRawRange(_origMsgText, text, _leftCtx, _rightCtx) : null;
+                $("#vibe-modal, #vibe-modal-mobile").data("vibe-selection-data", {
+                    fullText:    fullText,
+                    start:       offsets.start,
+                    end:         offsets.end,
+                    rawStart:    _initialRange ? _initialRange.start : null,
+                    rawEnd:      _initialRange ? _initialRange.end   : null,
+                    origMsgText: _origMsgText
+                });
+
+                if (!targetMesId) {
+                    btn.hide();
+                    return;
+                }
+
+                const isAnyModalActive = $("#vibe-modal").hasClass("active") || $("#vibe-modal-mobile").hasClass("active");
+                if (!isAnyModalActive) {
+                    showFloatButton(btn, range);
+                } else {
+                    btn.hide();
+                }
+
+                // 更新已选字符计数和预览（更新当前活跃的模态框）
+                try {
+                    const activeModal = $("#vibe-modal-mobile").hasClass("active") ? $("#vibe-modal-mobile") : modal;
+                    const pickActive = (baseId) => {
+                        let $el = activeModal.find('#' + baseId);
+                        if ($el.length) return $el;
+                        return activeModal.find('#' + baseId + '-mobile');
+                    };
+
+                    const cnt = selectedText.length;
+                    pickActive('vibe-selected-count').text(cnt);
+                    pickActive('vibe-preview-text').text(selectedText);
+
+                    const autoMin = Math.max(1, Math.floor(cnt * 0.9));
+                    const autoMax = Math.max(1, Math.ceil(cnt * 1.1));
+
+                    const $outMin = pickActive('vibe-out-min');
+                    const $outMax = pickActive('vibe-out-max');
+                    const curMin = parseInt($outMin.val(), 10);
+                    const curMax = parseInt($outMax.val(), 10);
+
+                    const prevAutoMin = activeModal.data('vibe-prev-automin') || 0;
+                    const prevAutoMax = activeModal.data('vibe-prev-automax') || 0;
+
+                    if ((!curMin && !curMax) || (curMin === prevAutoMin && curMax === prevAutoMax)) {
+                        $outMin.val(autoMin);
+                        $outMax.val(autoMax);
+                        activeModal.data('vibe-prev-automin', autoMin);
+                        activeModal.data('vibe-prev-automax', autoMax);
+                    }
+
+                    pickActive('vibe-output-count').text(0);
+                    pickActive('vibe-gen-btn').prop('disabled', false);
+                } catch (e) { /* ignore */ }
+            }, 250);
+
+            // 移动端直接返回，等待防抖回调统一决策
+            return;
+        }
+
+        // ── PC 端：保持原有"立即响应"体验，无延迟 ──
+        const selection = window.getSelection();
+        if (!selection.rangeCount) {
+            btn.hide();
+            return;
+        }
+
+        const text = selection.toString().trim();
+        if (text.length >= 1) {
+            const range = selection.getRangeAt(0);
+            const mesBlock = $(range.commonAncestorContainer).closest(".mes_text");
+
+            if (mesBlock.length) {
+                selectedRange = range;
+                selectedText = text;
+                const mesDiv = mesBlock.closest(".mes");
+                targetMesId = mesDiv.attr("mesid") || mesDiv.attr("id");
+
+                // 初始化物理选区偏移，用于边界微调
+                const fullText = mesBlock.text();
+                const offsets = getSelectionOffsets(mesBlock[0], range);
+                // 同时锁定原始 Markdown 物理区间（rawStart/rawEnd），避免后续重新模糊搜索
+                // 使用与 runGeneration 完全相同的取数路径（TavernHelper.getChatMessages），
+                // 确保选中时锁定坐标与生成时应用坐标面对的是同一份字符串。
+                const _rawMesId2     = mesDiv.attr("mesid") || mesDiv.attr("id");
+                const _rawIdx2       = parseInt(_rawMesId2, 10);
+                let _origMsgText2 = '';
+                if (typeof TavernHelper !== 'undefined' && !isNaN(_rawIdx2)) {
+                    const _msgs2 = TavernHelper.getChatMessages(_rawIdx2);
+                    _origMsgText2 = (_msgs2 && _msgs2.length) ? _msgs2[0].message : '';
+                }
+                const _leftCtx2    = fullText.substring(Math.max(0, offsets.start - 30), offsets.start);
+                const _rightCtx2   = fullText.substring(offsets.end, offsets.end + 30);
+                const _initialRange2 = _origMsgText2 ? findRawRange(_origMsgText2, text, _leftCtx2, _rightCtx2) : null;
+                $("#vibe-modal, #vibe-modal-mobile").data("vibe-selection-data", {
+                    fullText:    fullText,
+                    start:       offsets.start,
+                    end:         offsets.end,
+                    rawStart:    _initialRange2 ? _initialRange2.start : null,
+                    rawEnd:      _initialRange2 ? _initialRange2.end   : null,
+                    origMsgText: _origMsgText2
+                });
+
                 if (targetMesId) {
-                    // 始终显示浮动按钮（模态未打开时）
                     const isAnyModalActive = $("#vibe-modal").hasClass("active") || $("#vibe-modal-mobile").hasClass("active");
                     if (!isAnyModalActive) {
-                        showFloatButton(btn, range);
+                        clearTimeout(vibeSelectionDebounce);
+                        vibeSelectionDebounce = setTimeout(() => {
+                            showFloatButton(btn, range);
+                        }, 0);
                     } else {
                         btn.hide();
                     }
 
                     // 更新已选字符计数和预览（更新当前活跃的模态框）
                     try {
-                        // 确定当前要更新的目标模态框（PC 或 Mobile）
                         const activeModal = $("#vibe-modal-mobile").hasClass("active") ? $("#vibe-modal-mobile") : modal;
                         const pickActive = (baseId) => {
                             let $el = activeModal.find('#' + baseId);
@@ -259,7 +812,6 @@ const bindInteractions = (btn, modal) => {
                         pickActive('vibe-selected-count').text(cnt);
                         pickActive('vibe-preview-text').text(selectedText);
 
-                        // 计算自动默认范围（90% - 110%）
                         const autoMin = Math.max(1, Math.floor(cnt * 0.9));
                         const autoMax = Math.max(1, Math.ceil(cnt * 1.1));
 
@@ -268,7 +820,6 @@ const bindInteractions = (btn, modal) => {
                         const curMin = parseInt($outMin.val(), 10);
                         const curMax = parseInt($outMax.val(), 10);
 
-                        // 判断是否覆盖：如果当前为 NaN/0，或等于上次自动设置的值（说明未被用户改动），则写入新的自动默认
                         const prevAutoMin = activeModal.data('vibe-prev-automin') || 0;
                         const prevAutoMax = activeModal.data('vibe-prev-automax') || 0;
 
@@ -280,46 +831,40 @@ const bindInteractions = (btn, modal) => {
                         }
 
                         pickActive('vibe-output-count').text(0);
-
-                        // 有选区时启用生成按钮
                         pickActive('vibe-gen-btn').prop('disabled', false);
                     } catch (e) { /* ignore */ }
 
-                    // 有效选区处理完毕，直接返回，不隐藏按钮
                     return;
                 }
             }
         }
 
-        // 到达此处说明：选区无效 / 不在 .mes_text 内 / 长度不足
-        // 使用短延迟隐藏，避免用户正在拖选时按钮闪烁
+        // 选区无效 / 不在 .mes_text 内 / 长度不足
         const isAnyModalActive = $("#vibe-modal").hasClass("active") || $("#vibe-modal-mobile").hasClass("active");
         if (!btn.is(":hover") || isAnyModalActive) {
             btn.hide();
         }
     });
 
-    // 按钮点击 (呼出窗口)
-    btn.on("mousedown", (e) => {
+    // 按钮点击 (呼出窗口) —— 同时支持触摸与鼠标，避免 touchend+click 双触发
+    let vibeBtnTriggered = false;
+    const triggerOpen = (e) => {
         e.preventDefault(); e.stopPropagation();
+        if (vibeBtnTriggered) return;
+        vibeBtnTriggered = true;
+        setTimeout(() => { vibeBtnTriggered = false; }, 300);
+
         try {
-            // 移动端使用独立 modal，不改动 PC 流程
-            if (window.innerWidth < 768) {
+            if (isMobileDevice()) {
                 const mobileModal = $("#vibe-modal-mobile");
                 if (mobileModal && mobileModal.length) {
                     openModal(mobileModal);
-                    if (mobileModal.hasClass && mobileModal.hasClass('active')) {
-                        btn.hide();
-                    } else {
-                        btn.show();
-                    }
+                    btn.hide();
                     return;
                 }
             }
-
             // 桌面默认行为
             openModal(modal);
-            // 仅在模态成功激活时隐藏悬浮按钮，避免在错误情况下消失
             if (modal && modal.hasClass && modal.hasClass('active')) {
                 btn.hide();
             } else {
@@ -329,7 +874,10 @@ const bindInteractions = (btn, modal) => {
             console.error('[Vibe] openModal error', err);
             try { btn.show(); } catch (e) { }
         }
-    });
+    };
+    // touchend 处理移动端点击；mousedown 仅在非移动端触发，避免触摸设备双触发
+    btn.on("touchend", triggerOpen);
+    btn.on("mousedown", (e) => { if (!isMobileDevice()) triggerOpen(e); });
 
     // 生成与应用（使用事件委托，避免重绘后丢失绑定）
     $(document).off('click.vibe', '#vibe-gen-btn').on('click.vibe', '#vibe-gen-btn', async function (e) {
@@ -380,9 +928,7 @@ const bindInteractions = (btn, modal) => {
 
 
 
-        $m_ctxNumber.on('input', function () { });
-        $m_outMin.on('input', function () { });
-        $m_outMax.on('input', function () { });
+
 
 
         // 生成与应用（移动端）
@@ -433,7 +979,7 @@ const bindInteractions = (btn, modal) => {
 
     // 在捕获阶段最早拦截：如果点击坐标在手柄上，彻底阻断事件链
     modalEl.addEventListener('mousedown', (e) => {
-        if (window.innerWidth < 768) return;
+        if (isMobileDevice()) return;
         if (isOverResizeHandle(e.clientX, e.clientY)) {
             // 不阻止传播，让手柄的 onmousedown 正常触发，仅标记禁止拖拽
             return;
@@ -441,7 +987,7 @@ const bindInteractions = (btn, modal) => {
     }, { capture: true });
     // 整个模态框区域均可拖拽（排除交互元素）—— 冒泡阶段，手柄的 stopPropagation 可正常阻断
     modalEl.addEventListener('mousedown', (e) => {
-        if (window.innerWidth < 768) return;
+        if (isMobileDevice()) return;
         if (isOverResizeHandle(e.clientX, e.clientY)) return; // 坐标命中检测，比 e.target 更可靠
         if (isInteractiveElement(e.target)) return;
         if (cornerResizeState && cornerResizeState.isResizing) return;
@@ -461,40 +1007,7 @@ const bindInteractions = (btn, modal) => {
         window.addEventListener('mousemove', onDrag, { capture: true });
         window.addEventListener('mouseup', stopDrag, { capture: true });
     }); // 冒泡阶段
-    const mobileHandleEl = document.getElementById("vibe-mobile-resize") || document.getElementById("vibe-mobile-resize-mobile");
-    if (mobileHandleEl) {
-        try { mobileHandleEl.style.cursor = 'move'; } catch (e) { }
 
-        // 触摸设备上也允许通过顶部条拖拽
-        mobileHandleEl.ontouchstart = (e) => {
-            if (!e.touches || e.touches.length !== 1) return;
-            isDragging = true;
-            startX = e.touches[0].clientX;
-            startY = e.touches[0].clientY;
-            const rect = modalEl.getBoundingClientRect();
-            initialLeft = rect.left;
-            initialTop = rect.top;
-            modalEl.style.transform = "none";
-            modalEl.style.left = initialLeft + "px";
-            modalEl.style.top = initialTop + "px";
-            document.ontouchmove = function (ev) {
-                if (!isDragging) return;
-                const touch = ev.touches[0];
-                const dx = touch.clientX - startX;
-                const dy = touch.clientY - startY;
-                let newLeft = initialLeft + dx;
-                let newTop = initialTop + dy;
-                // 边界限制
-                const w = modalEl.offsetWidth;
-                const h = modalEl.offsetHeight;
-                newLeft = Math.max(100 - w, Math.min(newLeft, window.innerWidth - 100));
-                newTop = Math.max(100 - h, Math.min(newTop, window.innerHeight - 100));
-                modalEl.style.left = `${newLeft}px`;
-                modalEl.style.top = `${newTop}px`;
-            };
-            document.ontouchend = stopDrag;
-        };
-    }
 
     function onDrag(e) {
         if (!isDragging) return;
@@ -554,7 +1067,7 @@ const bindInteractions = (btn, modal) => {
                 e.preventDefault();
                 e.stopPropagation();
                 e.stopImmediatePropagation();
-                if (window.innerWidth < 768) return;
+                if (isMobileDevice()) return;
 
                 isDragging = false; 
                 cornerResizeState.isResizing = true;
@@ -641,14 +1154,7 @@ const bindInteractions = (btn, modal) => {
 
     setupCornerResize();
 
-    // --- 4. 移动端：已使用 PC 式居中浮窗，禁用原来的 bottom-sheet 上拉调整以避免冲突 ---
-    const resizeHandle = document.getElementById("vibe-mobile-resize") || document.getElementById("vibe-mobile-resize-mobile");
-    if (resizeHandle) {
-        // 保留 touch 行为用于拖拽（在上面我们已绑定），但禁用原来的 resize 逻辑
-        resizeHandle.ontouchstart = (e) => { /* noop: resize disabled in PC-mode-on-mobile */ };
-        resizeHandle.ontouchmove = (e) => { /* noop */ };
-        resizeHandle.ontouchend = (e) => { /* noop */ };
-    }
+
 };
 
 // ================= 辅助功能 =================
@@ -656,10 +1162,13 @@ const bindInteractions = (btn, modal) => {
 const showFloatButton = (btn, range) => {
     const rect = range.getBoundingClientRect();
     const scrollTop = $(window).scrollTop();
-    // 放在选区上方居中
+    // 移动端：放在选区下方，避免遮挡系统选择手柄；PC：放在选区上方
+    const offsetY = isMobileDevice()
+        ? (rect.bottom + scrollTop + 12)
+        : (rect.top + scrollTop - 45);
     btn.css({
-        top: (rect.top + scrollTop - 45) + "px",
-        left: (rect.left + (rect.width / 2) - (btn.width() / 2)) + "px",
+        top: offsetY + "px",
+        left: Math.max(8, rect.left + (rect.width / 2) - (btn.width() / 2)) + "px",
         display: "flex"
     });
 };
@@ -677,7 +1186,7 @@ const openModal = (modal) => {
     };
 
     // 选区判定与提示
-    const isValidSelection = selectedText && selectedText.trim().length > 1;
+    const isValidSelection = selectedText && selectedText.trim().length >= 1;
     
     if (!isValidSelection) {
         // 如果在没有有效选区时打开，需调用酒馆原生的提示组件
@@ -695,7 +1204,7 @@ const openModal = (modal) => {
     const winH = window.innerHeight;
 
     // PC端每次打开重置回居中，并根据视口自适应大小 (保持 3:4 比例)
-    if (winW >= 768) {
+    if (!isMobileDevice()) {
         if (!modal.hasClass("active")) {
             // 默认设置为 3:4 竖版比例
             let defaultW = Math.min(500, winW * 0.5);
@@ -724,6 +1233,9 @@ const openModal = (modal) => {
     }
 
     modal.addClass("active");
+    // 强制同步重排，确保 display 切换在本帧内立即生效并重绘
+    // （规避部分移动端 WebView / 响应式视口下 fixed+100% 元素延迟重绘的问题）
+    void modal[0].offsetHeight;
     // 聚焦输入框（自动兼容 PC/Mobile ID）
     setTimeout(() => pick('vibe-input').focus(), 100);
 
@@ -763,6 +1275,9 @@ const openModal = (modal) => {
         // 无选区且无输出内容时禁用应用
         const diffVal = pick('vibe-diff-view').val() || '';
         applyBtn.prop('disabled', !isValidSelection && !diffVal.trim());
+
+        // 每次打开模态框时，同步高级设置面板的状态
+        syncSettingsUI();
 
     } catch (e) { /* ignore */ }
 };
@@ -829,6 +1344,11 @@ const runGeneration = async (modal) => {
         $el = modal.find('#' + base + '-mobile');
         return $el;
     };
+
+    // 添加正在生成标记
+    const $gBtn = pick('vibe-gen-btn') || modal.find('#vibe-gen-btn, #vibe-gen-btn-mobile');
+    $gBtn.addClass('vibe-gen-loading');
+
     const rawInstruction = (pick('vibe-input') && pick('vibe-input').val()) || '';
     let instruction = rawInstruction ? String(rawInstruction).trim() : "";
     // 生成时进行校验
@@ -868,8 +1388,25 @@ const runGeneration = async (modal) => {
         if (!preMessages || !preMessages.length) throw new Error("无法获取目标楼层消息");
         const origMsgText = preMessages[0].message;
 
-        // 使用双指针索引映射模糊算法定位选区在原始 Markdown 中的真实物理区间
-        const range = findRawRange(origMsgText, selectedText);
+        // 优先使用选中时已锁定的原始 Markdown 物理区间（rawStart/rawEnd），
+        // 避免对可能已经很短的碎片文字重新做全文模糊搜索。
+        // 双重保险：只有当锁定坐标截出的文字经 normalize() 后与当前 selectedText 一致时，
+        // 才信任这段坐标；否则视为坐标已失效，退回 findRawRange 兜底。
+        const _selData   = ($("#vibe-modal-mobile").hasClass("active")
+                            ? $("#vibe-modal-mobile")
+                            : $("#vibe-modal")).data("vibe-selection-data");
+        const _hasLocked = _selData &&
+                           _selData.rawStart !== null && _selData.rawStart !== undefined &&
+                           _selData.rawEnd   !== null && _selData.rawEnd   !== undefined &&
+                           _selData.rawStart < _selData.rawEnd &&
+                           normalize(origMsgText.substring(_selData.rawStart, _selData.rawEnd)) === normalize(selectedText);
+        const _gLeftCtx  = (_selData && _selData.fullText)
+            ? _selData.fullText.substring(Math.max(0, _selData.start - 30), _selData.start) : '';
+        const _gRightCtx = (_selData && _selData.fullText)
+            ? _selData.fullText.substring(_selData.end, _selData.end + 30) : '';
+        const range = _hasLocked
+            ? { start: _selData.rawStart, end: _selData.rawEnd }
+            : findRawRange(origMsgText, selectedText, _gLeftCtx, _gRightCtx);
 
         if (range) {
             const matchedRawText = origMsgText.substring(range.start, range.end);
@@ -882,9 +1419,9 @@ const runGeneration = async (modal) => {
             }]);
             tagInjected = true;
             injectedMsgId = targetIndex;
-            console.log('[Vibe Writer] 模糊定位成功，<vibe-edit> 标签已注入，匹配区间:', range);
+            console.log('[Vibe Writer] <vibe-edit> 标签已注入，区间来源:', _hasLocked ? '已锁定' : '模糊搜索', range);
         } else {
-            console.warn('[Vibe Writer] 模糊定位失败，跳过标签注入（将依赖模糊匹配回退）');
+            console.warn('[Vibe Writer] 定位失败，跳过标签注入（将依赖模糊匹配回退）');
         }
 
         // 3. 重新获取（可能已带标签的）聊天数据用于上下文
@@ -1059,10 +1596,12 @@ const runGeneration = async (modal) => {
 
         outputBox.val(displayed + lengthNotice);
         (pick('vibe-apply-btn') || modal.find('#vibe-apply-btn')).prop("disabled", false);
+        toastr.success('改写生成完成');
 
     } catch (e) {
         console.error(e);
         outputBox.val("Error: " + e.message);
+        toastr.error('生成失败: ' + e.message);
     } finally {
         // 恢复原有主 API 模型设置
         if (originalModel && stSettings && apiSource) {
@@ -1115,6 +1654,9 @@ const runGeneration = async (modal) => {
         if (tagInjected && injectedMsgId !== null) {
             try { cleanupVibeEditTags(injectedMsgId); } catch (_) { /* ignore */ }
         }
+
+        // 恢复生成按钮状态
+        $gBtn.removeClass('vibe-gen-loading');
     }
 };
 
@@ -1153,46 +1695,39 @@ const cleanupVibeEditTags = (msgId) => {
  * @param {string} cleanSel 用户在 UI 中选中的纯文本（浏览器渲染后）
  * @returns {{start: number, end: number} | null}
  */
-const findRawRange = (rawStr, cleanSel) => {
+const findRawRange = (rawStr, cleanSel, leftCtx, rightCtx) => {
     if (!rawStr || !cleanSel) return null;
 
-    // 1. 标准化用户选中文本
-    // Preserve characters that are content (e.g., brackets) while stripping only true markdown format symbols
     const normSel = cleanSel.replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
     if (!normSel) return null;
 
-    // 2. 遍历 rawStr，构建标准化文本 + 原始索引映射表
     let normRaw = '';
-    const mapping = []; // mapping[normRawIdx] = rawStrIdx
+    const mapping = [];
     let i = 0;
-    let atLineStart = true; // 跟踪行首状态，用于识别行级 Markdown 语法
+    let atLineStart = true;
 
     while (i < rawStr.length) {
         const ch = rawStr[i];
 
-        // ─── 换行：转为空格并标记下一位为行首 ───
         if (ch === '\n' || ch === '\r') {
             if (normRaw.length > 0 && normRaw[normRaw.length - 1] !== ' ') {
                 mapping.push(i);
                 normRaw += ' ';
             }
             i++;
-            if (ch === '\r' && i < rawStr.length && rawStr[i] === '\n') i++; // \r\n
+            if (ch === '\r' && i < rawStr.length && rawStr[i] === '\n') i++;
             atLineStart = true;
-            while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++; // 跳过行首缩进
+            while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++;
             continue;
         }
 
-        // ─── 行首 Markdown 语法：跳过，不加入映射 ───
         if (atLineStart) {
-            // 标题 # ## ###
             if (ch === '#') {
                 while (i < rawStr.length && rawStr[i] === '#') i++;
                 while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++;
                 atLineStart = false;
                 continue;
             }
-            // 无序列表 "- " 或 "+ "（必须后接空白，避免误判破折号）
             if ((ch === '-' || ch === '+') &&
                 (i + 1 >= rawStr.length || /[ \t\n]/.test(rawStr[i + 1]))) {
                 i++;
@@ -1200,37 +1735,24 @@ const findRawRange = (rawStr, cleanSel) => {
                 atLineStart = false;
                 continue;
             }
-            // 引用块 "> "（保持 atLineStart 支持嵌套 >> ）
             if (ch === '>' &&
                 (i + 1 >= rawStr.length || /[ \t\n]/.test(rawStr[i + 1]))) {
-                i++; while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++; continue; // 不置 false，支持 > > 嵌套
+                i++; while (i < rawStr.length && (rawStr[i] === ' ' || rawStr[i] === '\t')) i++; continue;
             }
-            // 处理 <option> 和 </option> 标签（HTML 块），在任何位置都可跳过，并跳过紧随其后的换行
             if (rawStr.startsWith('<option>', i)) {
                 i += '<option>'.length;
-                // 跳过标签后可能的换行符或回车换行组合
                 if (i < rawStr.length && (rawStr[i] === '\n' || rawStr[i] === '\r')) {
-                    // 统一处理 \r\n 情形
-                    if (rawStr[i] === '\r' && i + 1 < rawStr.length && rawStr[i + 1] === '\n') {
-                        i += 2;
-                    } else {
-                        i++;
-                    }
+                    if (rawStr[i] === '\r' && i + 1 < rawStr.length && rawStr[i + 1] === '\n') { i += 2; } else { i++; }
                 }
                 continue;
             }
             if (rawStr.startsWith('</option>', i)) {
                 i += '</option>'.length;
                 if (i < rawStr.length && (rawStr[i] === '\n' || rawStr[i] === '\r')) {
-                    if (rawStr[i] === '\r' && i + 1 < rawStr.length && rawStr[i + 1] === '\n') {
-                        i += 2;
-                    } else {
-                        i++;
-                    }
+                    if (rawStr[i] === '\r' && i + 1 < rawStr.length && rawStr[i + 1] === '\n') { i += 2; } else { i++; }
                 }
                 continue;
             }
-            // 有序列表 "1. " "10. "
             if (/[0-9]/.test(ch)) {
                 let j = i;
                 while (j < rawStr.length && /[0-9]/.test(rawStr[j])) j++;
@@ -1245,11 +1767,8 @@ const findRawRange = (rawStr, cleanSel) => {
             atLineStart = false;
         }
 
-        // ─── 行内 Markdown 格式符：跳过 ───
-        // 行内 markdown 格式符（仅限真正用于格式的符号）
         if (/[*_~`]/.test(ch)) { i++; continue; }
 
-        // ─── 普通空格/Tab：压缩为单空格 ───
         if (ch === ' ' || ch === '\t') {
             if (normRaw.length > 0 && normRaw[normRaw.length - 1] !== ' ') {
                 mapping.push(i);
@@ -1260,20 +1779,60 @@ const findRawRange = (rawStr, cleanSel) => {
             continue;
         }
 
-        // ─── 普通字符：建立映射 ───
         mapping.push(i);
         normRaw += ch.toLowerCase();
         i++;
         atLineStart = false;
     }
 
-    // 3. 在标准化空间中检索
-    const matchIdx = normRaw.indexOf(normSel);
-    if (matchIdx === -1) return null;
+    // ── 收集所有匹配位置，而不是只取第一个 ──
+    const candidates = [];
+    let searchFrom = 0;
+    while (true) {
+        const idx = normRaw.indexOf(normSel, searchFrom);
+        if (idx === -1) break;
+        candidates.push(idx);
+        searchFrom = idx + 1; // 允许重叠匹配，避免漏掉相邻的短字符匹配
+    }
+    if (candidates.length === 0) return null;
+
+    let matchIdx = candidates[0];
+
+    if (candidates.length > 1 && (leftCtx || rightCtx)) {
+        // ── 用局部上下文相似度代替全局位置距离来消歧 ──
+        // 对每个候选，取其在 normRaw 中前后各30字符作为局部上下文，
+        // 与传入的 leftCtx/rightCtx 做最长公共后缀/前缀打分。
+        // 这个方法完全不依赖全局字符位置，不受消息中隐藏内容造成的坐标偏移影响。
+        const normCtx = (s) => (s || '').replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const nLeftCtx  = normCtx(leftCtx).slice(-30);
+        const nRightCtx = normCtx(rightCtx).slice(0, 30);
+
+        const commonSuffixLen = (a, b) => {
+            let len = 0;
+            while (len < a.length && len < b.length && a[a.length - 1 - len] === b[b.length - 1 - len]) len++;
+            return len;
+        };
+        const commonPrefixLen = (a, b) => {
+            let len = 0;
+            while (len < a.length && len < b.length && a[len] === b[len]) len++;
+            return len;
+        };
+
+        let bestScore = -1;
+        for (const idx of candidates) {
+            const candLeft  = normRaw.slice(Math.max(0, idx - 30), idx);
+            const candRight = normRaw.slice(idx + normSel.length, idx + normSel.length + 30);
+            const score = commonSuffixLen(candLeft, nLeftCtx) + commonPrefixLen(candRight, nRightCtx);
+            if (score > bestScore) {
+                bestScore = score;
+                matchIdx  = idx;
+            }
+        }
+    }
 
     const normEndIdx = matchIdx + normSel.length;
 
-    // 4. 回溯原始物理边界
+    // 回溯原始物理边界
     const rawStart = mapping[matchIdx];
     const rawEnd = (normEndIdx < mapping.length) ? mapping[normEndIdx] : rawStr.length;
 
@@ -1316,6 +1875,11 @@ const fuzzyFindAndReplace = (originalMessage, selectedText, editedText) => {
 const applyChanges = async (modal) => {
     const editedText = (modal.find('#vibe-diff-view').val() || modal.find('#vibe-diff-view-mobile').val() || '').trim();
     if (!targetMesId) return alert('目标消息 ID 丢失，请重新选取文本。');
+
+    if (vibeSettings.confirm_before_apply) {
+        const confirmed = confirm('确定要应用这次改写结果吗？此操作会直接替换原文，无法撤销。');
+        if (!confirmed) return;
+    }
 
 
     try {
@@ -1382,6 +1946,7 @@ const applyChanges = async (modal) => {
         modal.find('#vibe-diff-view, #vibe-diff-view-mobile').val('');
         modal.find('#vibe-apply-btn, #vibe-apply-btn-mobile').prop('disabled', true);
         console.log('[Vibe Writer] 替换成功');
+        toastr.success('已成功应用改写结果');
 
     } catch (e) {
         console.error('[Vibe Writer] applyChanges error', e);
@@ -1414,7 +1979,8 @@ const defaultSettings = {
     custom_api_key: '',              // 自定义 API Key
     custom_model_name: '',           // 自定义模型名称
     custom_config_id: 'new',         // 当前选中的自定义配置 ID
-    saved_custom_configs: []         // 存储多个自定义配置的数组
+    saved_custom_configs: [],         // 存储多个自定义配置的数组
+    confirm_before_apply: false       // 应用前二次确认，防止手滑误触
 };
 
 let vibeSettings = { ...defaultSettings };
@@ -1463,7 +2029,7 @@ const saveSettings = () => {
 
 // 填充酒馆预设下拉列表
 const populatePresetSelector = () => {
-    const $select = $('#vibe_st_preset_select');
+    const $select = $('#vibe_st_preset_select, #vibe_st_preset_select_modal, #vibe_st_preset_select_modal_mobile');
     $select.empty();
     $select.append('<option value="">-- 请选择预设 --</option>');
     try {
@@ -1597,7 +2163,7 @@ const initExtensionSettings = async () => {
                                     <i class="fa-solid fa-signature"></i> 配置别名
                                 </label>
                                 <input type="text" id="vibe_custom_config_name" class="text_pole"
-                                    placeholder="例如：gg公益站"
+                                    placeholder="例如：Gemini中转站"
                                     style="width:100%;">
                             </div>
                             <div>
@@ -1635,6 +2201,18 @@ const initExtensionSettings = async () => {
                         </div>
                         <small class="vibe-hint" style="margin-top:4px;display:block;">自定义 API 将直接绕过酒馆内置通道，使用 OpenAI 兼容格式发起请求</small>
                     </div>
+                </div>
+            </div>
+
+                <!-- 二次确认 -->
+                <div class="setting_item">
+                    <div class="settings_label">
+                        <i class="fa-solid fa-shield-halved"></i> 操作保护
+                    </div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="vibe_confirm_before_apply">
+                        <span>开启二次确认（防止手滑误触"应用"）</span>
+                    </label>
                 </div>
             </div>
         </div>
@@ -1698,90 +2276,127 @@ const initExtensionSettings = async () => {
 
 // 渲染正则规则列表
 const renderVibeRegexList = () => {
-    const $container = $('#vibe_regex_list_container');
-    $container.empty();
-    if (!Array.isArray(vibeSettings.custom_regexes)) {
-        vibeSettings.custom_regexes = [];
-    }
-    vibeSettings.custom_regexes.forEach((rule, index) => {
-        const itemHtml = `
-            <div class="vibe-regex-item" style="display:flex;flex-direction:column;gap:4px;padding:8px;margin-bottom:6px;border:1px solid var(--smart-theme-border-color);border-radius:6px;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <label class="checkbox_label" style="font-weight:normal;flex-shrink:0;">
-                        <input type="checkbox" class="vibe-regex-enable" data-index="${index}" ${rule.enabled ? 'checked' : ''}>
-                        <span style="font-size:0.85em;">启用</span>
-                    </label>
-                    <span style="font-size:0.8em;opacity:0.5;">#${index + 1}</span>
-                    <div class="menu_button menu_button_icon vibe-regex-delete" data-index="${index}" title="删除此规则" style="margin-left:auto;flex-shrink:0;">
-                        <i class="fa-solid fa-trash"></i>
+    const containers = [
+        '#vibe_regex_list_container',
+        '#vibe_regex_list_container_modal',
+        '#vibe_regex_list_container_modal_mobile'
+    ];
+    containers.forEach(selector => {
+        const $container = $(selector);
+        if (!$container.length) return;
+        $container.empty();
+        if (!Array.isArray(vibeSettings.custom_regexes)) {
+            vibeSettings.custom_regexes = [];
+        }
+        vibeSettings.custom_regexes.forEach((rule, index) => {
+            const itemHtml = `
+                <div class="vibe-regex-item" style="display:flex;flex-direction:column;gap:4px;padding:8px;margin-bottom:6px;border:1px solid var(--smart-theme-border-color);border-radius:6px;text-align:left;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <label class="checkbox_label" style="font-weight:normal;flex-shrink:0;display:flex;align-items:center;gap:4px;cursor:pointer;">
+                            <input type="checkbox" class="vibe-regex-enable" data-index="${index}" ${rule.enabled ? 'checked' : ''}>
+                            <span style="font-size:0.85em;">启用</span>
+                        </label>
+                        <span style="font-size:0.8em;opacity:0.5;">#${index + 1}</span>
+                        <div class="menu_button menu_button_icon vibe-regex-delete" data-index="${index}" title="删除此规则" style="margin-left:auto;flex-shrink:0;cursor:pointer;padding:2px 6px;border:1px solid var(--smart-theme-border-color);border-radius:4px;background:rgba(255,255,255,0.05);">
+                            <i class="fa-solid fa-trash"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <label style="font-size:0.85em;opacity:0.7;display:block;margin-bottom:2px;">正则表达式 (含 /pattern/flags)</label>
+                        <input type="text" class="text_pole vibe-regex-pattern" data-index="${index}" value="${rule.pattern ? rule.pattern.replace(/"/g, '&quot;') : ''}" placeholder="/<think>[\\s\\S]*?<\\/think>\\n*/gi" style="width:100%;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.85em;opacity:0.7;display:block;margin-bottom:2px;">替换为</label>
+                        <input type="text" class="text_pole vibe-regex-replacement" data-index="${index}" value="${rule.replacement ? rule.replacement.replace(/"/g, '&quot;') : ''}" placeholder="留空表示删除匹配内容" style="width:100%;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
                     </div>
                 </div>
-                <div>
-                    <label style="font-size:0.85em;opacity:0.7;">正则表达式 (含 /pattern/flags)</label>
-                    <input type="text" class="text_pole vibe-regex-pattern" data-index="${index}" value="${rule.pattern ? rule.pattern.replace(/"/g, '&quot;') : ''}" placeholder="/<think>[\\s\\S]*?<\\/think>\\n*/gi">
-                </div>
-                <div>
-                    <label style="font-size:0.85em;opacity:0.7;">替换为</label>
-                    <input type="text" class="text_pole vibe-regex-replacement" data-index="${index}" value="${rule.replacement ? rule.replacement.replace(/"/g, '&quot;') : ''}" placeholder="留空表示删除匹配内容">
-                </div>
-            </div>
-        `;
-        $container.append(itemHtml);
+            `;
+            $container.append(itemHtml);
+        });
     });
 };
 
 // 同步设置 UI
 const syncSettingsUI = () => {
+    const updateVal = (selectorBase, value) => {
+        $(`#${selectorBase}, #${selectorBase}_modal, #${selectorBase}_modal_mobile`).val(value);
+    };
+    const updateProp = (selectorBase, propName, value) => {
+        $(`#${selectorBase}, #${selectorBase}_modal, #${selectorBase}_modal_mobile`).prop(propName, value);
+    };
+    const updateToggle = (selectorBase, value) => {
+        $(`#${selectorBase}, #${selectorBase}_modal, #${selectorBase}_modal_mobile`).toggle(value);
+    };
+    const updateCss = (selectorBase, propName, value) => {
+        $(`#${selectorBase}, #${selectorBase}_modal, #${selectorBase}_modal_mobile`).css(propName, value);
+    };
+
     // 预设开关
-    $('#vibe_use_st_preset').prop('checked', !!vibeSettings.use_st_preset);
-    $('#vibe_st_preset_select').prop('disabled', !vibeSettings.use_st_preset);
+    const usePreset = !!vibeSettings.use_st_preset;
+    updateProp('vibe_use_st_preset', 'checked', usePreset);
+    updateProp('vibe_st_preset_select', 'disabled', !usePreset);
+
     if (vibeSettings.selected_st_preset) {
-        $('#vibe_st_preset_select').val(vibeSettings.selected_st_preset);
+        updateVal('vibe_st_preset_select', vibeSettings.selected_st_preset);
     }
-    // 系统提示词 (仅 use_st_preset=false 时显示)
-    $('#vibe_sysprompt_section').css('display', vibeSettings.use_st_preset ? 'none' : '');
-    $('#vibe_system_prompt').val(vibeSettings.system_prompt || '');
+
+    // 系统提示词
+    updateCss('vibe_sysprompt_section', 'display', usePreset ? 'none' : '');
+    updateVal('vibe_system_prompt', vibeSettings.system_prompt || '');
+
     // 正则列表
     renderVibeRegexList();
 
     // 模型管理模式切换
     const syncMode = vibeSettings.sync_with_st_model !== false; // default true
-    $('#vibe_sync_with_st_model').prop('checked', syncMode);
-    $('#vibe_sync_model_section').toggle(syncMode);
-    $('#vibe_custom_api_section').toggle(!syncMode);
+    updateProp('vibe_sync_with_st_model', 'checked', syncMode);
+    updateToggle('vibe_sync_model_section', syncMode);
+    updateToggle('vibe_custom_api_section', !syncMode);
+    updateProp('vibe_confirm_before_apply', 'checked', !!vibeSettings.confirm_before_apply);
 
     // 1. 同步主 API 模型列表
     syncSTModels();
 
     // 2. 同步自定义 API 列表及表单
-    const $configSelect = $('#vibe_custom_config_select');
-    if ($configSelect.length) {
-        $configSelect.empty().append('<option value="new">—— 新建自定义配置 ——</option>');
-        if (Array.isArray(vibeSettings.saved_custom_configs)) {
-            vibeSettings.saved_custom_configs.forEach(cfg => {
-                if (cfg && cfg.id) {
-                    $configSelect.append(`<option value="${cfg.id}">${cfg.name || cfg.url || cfg.id}</option>`);
-                }
-            });
+    const configSelectors = [
+        '#vibe_custom_config_select',
+        '#vibe_custom_config_select_modal',
+        '#vibe_custom_config_select_modal_mobile'
+    ];
+    configSelectors.forEach(sel => {
+        const $configSelect = $(sel);
+        if ($configSelect.length) {
+            $configSelect.empty().append('<option value="new">—— 新建自定义配置 ——</option>');
+            if (Array.isArray(vibeSettings.saved_custom_configs)) {
+                vibeSettings.saved_custom_configs.forEach(cfg => {
+                    if (cfg && cfg.id) {
+                        $configSelect.append(`<option value="${cfg.id}">${cfg.name || cfg.url || cfg.id}</option>`);
+                    }
+                });
+            }
+            $configSelect.val(vibeSettings.custom_config_id || 'new');
         }
-        $configSelect.val(vibeSettings.custom_config_id || 'new');
-    }
+    });
 
     const curId = vibeSettings.custom_config_id || 'new';
     if (curId === 'new') {
-        $('#vibe_custom_config_name').val('');
-        $('#vibe_custom_api_url').val('');
-        $('#vibe_custom_api_key').val('');
-        $('#vibe_custom_model_name').val('');
-        $('#vibe_delete_custom_api').addClass('disabled').prop('disabled', true).css('opacity', 0.5);
+        updateVal('vibe_custom_config_name', '');
+        updateVal('vibe_custom_api_url', '');
+        updateVal('vibe_custom_api_key', '');
+        updateVal('vibe_custom_model_name', '');
+        
+        $(`#vibe_delete_custom_api, #vibe_delete_custom_api_modal, #vibe_delete_custom_api_modal_mobile`)
+            .addClass('disabled').prop('disabled', true).css('opacity', 0.5);
     } else {
         const cfg = vibeSettings.saved_custom_configs.find(c => c.id === curId);
         if (cfg) {
-            $('#vibe_custom_config_name').val(cfg.name || '');
-            $('#vibe_custom_api_url').val(cfg.url || '');
-            $('#vibe_custom_api_key').val(cfg.key || '');
-            $('#vibe_custom_model_name').val(cfg.model || '');
-            $('#vibe_delete_custom_api').removeClass('disabled').prop('disabled', false).css('opacity', 1.0);
+            updateVal('vibe_custom_config_name', cfg.name || '');
+            updateVal('vibe_custom_api_url', cfg.url || '');
+            updateVal('vibe_custom_api_key', cfg.key || '');
+            updateVal('vibe_custom_model_name', cfg.model || '');
+            
+            $(`#vibe_delete_custom_api, #vibe_delete_custom_api_modal, #vibe_delete_custom_api_modal_mobile`)
+                .removeClass('disabled').prop('disabled', false).css('opacity', 1.0);
         }
     }
 };
@@ -1824,10 +2439,10 @@ const syncSTModels = () => {
         };
 
         const selector = getActiveModelSelector(source);
-        const $select = $('#vibe_st_model_select');
-        if (!$select.length) return;
+        const $selects = $('#vibe_st_model_select, #vibe_st_model_select_modal, #vibe_st_model_select_modal_mobile');
+        if (!$selects.length) return;
 
-        $select.empty();
+        $selects.empty();
         let optionsCount = 0;
 
         if (selector) {
@@ -1835,30 +2450,30 @@ const syncSTModels = () => {
                 const val = $(this).val();
                 const text = $(this).text();
                 if (val) {
-                    $select.append(`<option value="${val}">${text}</option>`);
+                    $selects.append(`<option value="${val}">${text}</option>`);
                     optionsCount++;
                 }
             });
         }
 
         if (optionsCount > 0) {
-            if (vibeSettings.selected_st_model && $select.find(`option[value="${vibeSettings.selected_st_model}"]`).length) {
-                $select.val(vibeSettings.selected_st_model);
+            if (vibeSettings.selected_st_model && $selects.first().find(`option[value="${vibeSettings.selected_st_model}"]`).length) {
+                $selects.val(vibeSettings.selected_st_model);
             } else {
                 const activeModel = ST?.getChatCompletionModel?.();
-                if (activeModel && $select.find(`option[value="${activeModel}"]`).length) {
-                    $select.val(activeModel);
+                if (activeModel && $selects.first().find(`option[value="${activeModel}"]`).length) {
+                    $selects.val(activeModel);
                     vibeSettings.selected_st_model = activeModel;
                     saveSettings();
                 } else {
-                    vibeSettings.selected_st_model = $select.val();
+                    vibeSettings.selected_st_model = $selects.first().val();
                     saveSettings();
                 }
             }
         } else {
-            $select.append('<option value="">—— 点击右侧刷新加载模型 ——</option>');
+            $selects.append('<option value="">—— 点击右侧刷新加载模型 ——</option>');
             if (vibeSettings.selected_st_model) {
-                $select.append(`<option value="${vibeSettings.selected_st_model}" selected>${vibeSettings.selected_st_model} (已保存)</option>`);
+                $selects.append(`<option value="${vibeSettings.selected_st_model}" selected>${vibeSettings.selected_st_model} (已保存)</option>`);
             }
         }
     } catch (e) {
@@ -1869,7 +2484,7 @@ const syncSTModels = () => {
 // 绑定设置面板事件
 const bindSettingsEvents = () => {
     // 全局配置导入
-    $(document).on('click', '#vibe_config_import', function () {
+    $(document).on('click', '#vibe_config_import, #vibe_config_import_modal, #vibe_config_import_modal_mobile', function () {
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.json';
@@ -1893,7 +2508,7 @@ const bindSettingsEvents = () => {
     });
 
     // 全局配置导出
-    $(document).on('click', '#vibe_config_export', function () {
+    $(document).on('click', '#vibe_config_export, #vibe_config_export_modal, #vibe_config_export_modal_mobile', function () {
         const blob = new Blob([JSON.stringify(vibeSettings, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -1905,66 +2520,73 @@ const bindSettingsEvents = () => {
     });
 
     // 启用酒馆预设 开关
-    $(document).on('change', '#vibe_use_st_preset', function () {
+    $(document).on('change', '#vibe_use_st_preset, #vibe_use_st_preset_modal, #vibe_use_st_preset_modal_mobile', function () {
         vibeSettings.use_st_preset = $(this).prop('checked');
-        $('#vibe_st_preset_select').prop('disabled', !vibeSettings.use_st_preset);
-        $('#vibe_sysprompt_section').css('display', vibeSettings.use_st_preset ? 'none' : '');
         saveSettings();
+        syncSettingsUI();
     });
 
     // 酒馆预设选择
-    $(document).on('change', '#vibe_st_preset_select', function () {
+    $(document).on('change', '#vibe_st_preset_select, #vibe_st_preset_select_modal, #vibe_st_preset_select_modal_mobile', function () {
         vibeSettings.selected_st_preset = $(this).val();
         saveSettings();
+        syncSettingsUI();
     });
 
     // System Prompt 编辑
-    $(document).on('input', '#vibe_system_prompt', function () {
+    $(document).on('input', '#vibe_system_prompt, #vibe_system_prompt_modal, #vibe_system_prompt_modal_mobile', function () {
         vibeSettings.system_prompt = $(this).val();
         saveSettings();
+        // 仅同步 value 避免重新 focus
+        $('[id^="vibe_system_prompt"]').not(this).val($(this).val());
     });
 
     // 正则过滤设置 (多规则 - 事件委托)
-    $(document).on('click', '#vibe_add_regex_btn', function () {
+    $(document).on('click', '#vibe_add_regex_btn, #vibe_add_regex_btn_modal, #vibe_add_regex_btn_modal_mobile', function () {
         if (!Array.isArray(vibeSettings.custom_regexes)) {
             vibeSettings.custom_regexes = [];
         }
         vibeSettings.custom_regexes.push({ enabled: true, pattern: '', replacement: '' });
-        renderVibeRegexList();
         saveSettings();
+        syncSettingsUI();
     });
     $(document).on('change', '.vibe-regex-enable', function () {
         const index = $(this).data('index');
         if (vibeSettings.custom_regexes[index] !== undefined) {
             vibeSettings.custom_regexes[index].enabled = $(this).prop('checked');
             saveSettings();
+            syncSettingsUI();
         }
     });
     $(document).on('input', '.vibe-regex-pattern', function () {
         const index = $(this).data('index');
+        const val = $(this).val();
         if (vibeSettings.custom_regexes[index] !== undefined) {
-            vibeSettings.custom_regexes[index].pattern = $(this).val();
+            vibeSettings.custom_regexes[index].pattern = val;
             saveSettings();
+            $(`.vibe-regex-pattern[data-index="${index}"]`).not(this).val(val);
         }
     });
     $(document).on('input', '.vibe-regex-replacement', function () {
         const index = $(this).data('index');
+        const val = $(this).val();
         if (vibeSettings.custom_regexes[index] !== undefined) {
-            vibeSettings.custom_regexes[index].replacement = $(this).val();
+            vibeSettings.custom_regexes[index].replacement = val;
             saveSettings();
+            $(`.vibe-regex-replacement[data-index="${index}"]`).not(this).val(val);
         }
     });
     $(document).on('click', '.vibe-regex-delete', function () {
         const index = $(this).data('index');
         if (vibeSettings.custom_regexes[index] !== undefined) {
             vibeSettings.custom_regexes.splice(index, 1);
-            renderVibeRegexList();
             saveSettings();
+            syncSettingsUI();
         }
     });
 
     // 手动刷新预设列表
-    $(document).on('click', '#vibe_refresh_presets', function () {
+    $(document).on('click', '#vibe_refresh_presets, #vibe_refresh_presets_modal, #vibe_refresh_presets_modal_mobile', function () {
         populatePresetSelector();
         syncSettingsUI();
         toastr.success('预设列表已刷新');
@@ -1973,26 +2595,28 @@ const bindSettingsEvents = () => {
     // ── 模型管理事件 ──
 
     // 切换跟随主API / 自定义API 模式
-    $(document).on('change', '#vibe_sync_with_st_model', function () {
+    $(document).on('change', '#vibe_sync_with_st_model, #vibe_sync_with_st_model_modal, #vibe_sync_with_st_model_modal_mobile', function () {
         const checked = $(this).prop('checked');
         vibeSettings.sync_with_st_model = checked;
-        $('#vibe_sync_model_section').toggle(checked);
-        $('#vibe_custom_api_section').toggle(!checked);
         saveSettings();
+        syncSettingsUI();
         if (checked) {
             syncSTModels();
         }
     });
 
-    // 刷新主API模型列表 (通过调用酒馆内置的 status endpoint)
-    $(document).on('click', '#vibe_refresh_models', async function () {
-        const $btn = $(this);
-        const $icon = $btn.find('i');
-        $icon.addClass('fa-spin');
-        $btn.prop('disabled', true);
+    // 应用前二次确认开关
+    $(document).on('change', '#vibe_confirm_before_apply, #vibe_confirm_before_apply_modal, #vibe_confirm_before_apply_modal_mobile', function () {
+        vibeSettings.confirm_before_apply = $(this).prop('checked');
+        saveSettings();
+    });
 
-        const $select = $('#vibe_st_model_select');
-        $select.empty().append('<option value="">正在从酒馆接口拉取...</option>');
+    // 刷新主API模型列表
+    $(document).on('click', '#vibe_refresh_models, #vibe_refresh_models_modal, #vibe_refresh_models_modal_mobile', async function () {
+        const $allBtns = $('#vibe_refresh_models, #vibe_refresh_models_modal, #vibe_refresh_models_modal_mobile');
+        const $allIcons = $allBtns.find('i');
+        $allIcons.addClass('fa-spin');
+        $allBtns.prop('disabled', true);
 
         try {
             const ST = window.SillyTavern?.getContext?.();
@@ -2002,7 +2626,6 @@ const bindSettingsEvents = () => {
             const source = oai.chat_completion_source;
             if (!source) throw new Error('酒馆当前未选择任何 API 来源');
 
-            // 构造状态请求体 (与酒馆自带的 status 逻辑完全一致)
             const payload = {
                 reverse_proxy: oai.reverse_proxy,
                 proxy_password: oai.proxy_password,
@@ -2038,13 +2661,10 @@ const bindSettingsEvents = () => {
                 throw new Error(`酒馆后端接口返回错误 (${response.status})`);
             }
 
-            // 稍等 150ms 确保酒馆自身 JS 已响应并重绘了 DOM 的 Select 下拉框
             await new Promise(r => setTimeout(r, 150));
-
-            // 同步并加载
             syncSTModels();
 
-            // 如果更新完后下拉列表里有内容
+            const $select = $('#vibe_st_model_select');
             const options = $select.find('option').filter(function() { return $(this).val(); });
             if (options.length > 0) {
                 toastr.success(`已成功同步并加载 ${options.length} 个模型！`);
@@ -2054,22 +2674,22 @@ const bindSettingsEvents = () => {
         } catch (e) {
             console.error('[Vibe Writer] refresh models error', e);
             toastr.error('刷新失败: ' + e.message);
-            // 失败时也同步一下，看能否从 DOM 中捞到缓存
             syncSTModels();
         } finally {
-            $icon.removeClass('fa-spin');
-            $btn.prop('disabled', false);
+            $allIcons.removeClass('fa-spin');
+            $allBtns.prop('disabled', false);
         }
     });
 
     // 选中主API模型
-    $(document).on('change', '#vibe_st_model_select', function () {
+    $(document).on('change', '#vibe_st_model_select, #vibe_st_model_select_modal, #vibe_st_model_select_modal_mobile', function () {
         vibeSettings.selected_st_model = $(this).val();
         saveSettings();
+        syncSettingsUI();
     });
 
     // 选择不同的自定义 API 配置
-    $(document).on('change', '#vibe_custom_config_select', function () {
+    $(document).on('change', '#vibe_custom_config_select, #vibe_custom_config_select_modal, #vibe_custom_config_select_modal_mobile', function () {
         const val = $(this).val();
         vibeSettings.custom_config_id = val;
         if (val !== 'new' && Array.isArray(vibeSettings.saved_custom_configs)) {
@@ -2088,8 +2708,27 @@ const bindSettingsEvents = () => {
         syncSettingsUI();
     });
 
+    // 实时同步所有自定义配置输入项的值
+    $(document).on('input', '[id^="vibe_custom_config_name"]', function() {
+        const val = $(this).val();
+        $('[id^="vibe_custom_config_name"]').not(this).val(val);
+    });
+    $(document).on('input', '[id^="vibe_custom_api_url"]', function() {
+        const val = $(this).val();
+        $('[id^="vibe_custom_api_url"]').not(this).val(val);
+    });
+    $(document).on('input', '[id^="vibe_custom_api_key"]', function() {
+        const val = $(this).val();
+        $('[id^="vibe_custom_api_key"]').not(this).val(val);
+    });
+    $(document).on('input', '[id^="vibe_custom_model_name"]', function() {
+        const val = $(this).val();
+        $('[id^="vibe_custom_model_name"]').not(this).val(val);
+    });
+
     // 保存自定义API配置 (增/改)
-    $(document).on('click', '#vibe_save_custom_api', function () {
+    $(document).on('click', '#vibe_save_custom_api, #vibe_save_custom_api_modal, #vibe_save_custom_api_modal_mobile', function () {
+        // 由于上面绑定了实时同步，我们直接获取原始侧边栏的值即可
         const name = $('#vibe_custom_config_name').val().trim();
         const url = $('#vibe_custom_api_url').val().trim();
         const key = $('#vibe_custom_api_key').val().trim();
@@ -2136,7 +2775,7 @@ const bindSettingsEvents = () => {
     });
 
     // 删除选中的自定义配置
-    $(document).on('click', '#vibe_delete_custom_api', function () {
+    $(document).on('click', '#vibe_delete_custom_api, #vibe_delete_custom_api_modal, #vibe_delete_custom_api_modal_mobile', function () {
         const curId = vibeSettings.custom_config_id;
         if (!curId || curId === 'new') return;
 

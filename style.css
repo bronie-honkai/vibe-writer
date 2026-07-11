@@ -7,7 +7,7 @@
 }
 
 /* ======================================================
- * ������ (PC & Mobile Shared)
+ * ������ (PC & Mobile Shared)
  * ====================================================== */
 #vibe-modal {
     position: fixed !important;
@@ -35,6 +35,13 @@
 
 #vibe-modal.active {
     display: flex;
+}
+
+/* Disable backdrop-filter during drag / resize to prevent compositing layer tearing */
+#vibe-modal.vibe-transforming,
+#vibe-modal-mobile.vibe-transforming {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
 /* ======================================================
@@ -191,30 +198,49 @@ textarea.vibe-input:focus {
     letter-spacing: 0.5px;
 }
 
-#vibe-gen-btn {
-    background-color: var(--smart-theme-color, #1976d2);
-    color: #fff;
+#vibe-gen-btn, #vibe-gen-btn-mobile {
+    background-color: #1976d2 !important;
+    border-color: #1e88e5 !important;
+    color: #fff !important;
+    box-shadow: 0 0 8px rgba(25, 118, 210, 0.25) !important;
+    transition: all 0.2s ease !important;
 }
-#vibe-gen-btn:hover {
-    filter: brightness(1.1);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+#vibe-gen-btn:hover, #vibe-gen-btn-mobile:hover {
+    background-color: #1e88e5 !important;
+    box-shadow: 0 4px 12px rgba(25, 118, 210, 0.45) !important;
+}
+#vibe-gen-btn.vibe-gen-loading, #vibe-gen-btn-mobile.vibe-gen-loading {
+    background-color: #fbc02d !important;
+    border-color: #fdd835 !important;
+    color: #333 !important;
+    box-shadow: 0 0 15px rgba(251, 192, 45, 0.7) !important;
+    animation: vibe-yellow-pulse 1.5s infinite alternate !important;
+}
+@keyframes vibe-yellow-pulse {
+    0% { box-shadow: 0 0 8px rgba(251, 192, 45, 0.4); }
+    100% { box-shadow: 0 0 18px rgba(251, 192, 45, 0.9); }
 }
 
-#vibe-apply-btn {
-    background-color: #2e7d32;
-    color: #fff;
+#vibe-apply-btn, #vibe-apply-btn-mobile {
+    transition: all 0.2s ease !important;
 }
-#vibe-apply-btn:hover:not(:disabled) {
-    background-color: #388e3c;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+#vibe-apply-btn:not(:disabled), #vibe-apply-btn-mobile:not(:disabled) {
+    background-color: #2e7d32 !important;
+    border-color: #43a047 !important;
+    color: #fff !important;
+    box-shadow: 0 0 8px rgba(46, 125, 50, 0.3) !important;
 }
-
-#vibe-apply-btn:disabled {
-    background-color: transparent;
-    border-color: var(--smart-theme-border-color, #555);
-    color: var(--smart-theme-border-color, #777);
-    cursor: not-allowed;
-    box-shadow: none;
+#vibe-apply-btn:not(:disabled):hover, #vibe-apply-btn-mobile:not(:disabled):hover {
+    background-color: #388e3c !important;
+    box-shadow: 0 4px 12px rgba(46, 125, 50, 0.55) !important;
+}
+#vibe-apply-btn:disabled, #vibe-apply-btn-mobile:disabled {
+    background-color: transparent !important;
+    border-color: var(--smart-theme-border-color, #555) !important;
+    color: var(--smart-theme-border-color, #777) !important;
+    cursor: not-allowed !important;
+    box-shadow: none !important;
+    opacity: 0.5 !important;
 }
 
 /* ======================================================
@@ -258,32 +284,7 @@ textarea.vibe-input:focus {
     }
 }
 
-@media (max-width: 767px) {
-    #vibe-modal {
-        top: auto;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        height: 80vh;
-        border-radius: var(--vibe-radius) var(--vibe-radius) 0 0;
-        border-bottom: none;
-        transform: none;
-    }
-    
-    .vibe-mobile-handle {
-        display: flex;
-        justify-content: center;
-        padding: 8px;
-        background-color: var(--smart-theme-header-bg);
-    }
-    .vibe-mobile-handle::after {
-        content: "";
-        width: 40px;
-        height: 4px;
-        border-radius: 4px;
-        background-color: var(--smart-theme-border-color, #666);
-    }
-}
+
 
 /* ======================================================
  * Float Button (Trigger)
@@ -348,7 +349,7 @@ textarea.vibe-input:focus {
 .vibe-writer-settings .inline-drawer-icon.up {
     transform: rotate(180deg);
 }
-#vibe-diff-view, #vibe-diff-view-mobile { resize: vertical !important; min-height: 100px !important; flex: 1; }
+#vibe-diff-view, #vibe-diff-view-mobile { resize: vertical !important; min-height: 100px !important; max-height: none !important; flex: 1; }
 
 /* ======================================================
  * Mobile Fullscreen Mode (#vibe-modal-mobile)
@@ -357,13 +358,13 @@ textarea.vibe-input:focus {
     display: none;
     flex-direction: column;
     position: fixed;
-    z-index: 3000;
+    z-index: 99999 !important;
     top: 0 !important;
     left: 0 !important;
     bottom: 0 !important;
     right: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
+    width: 100vw !important;
+    height: 100vh !important;
     transform: none !important;
     border-radius: 0 !important;
     background-color: var(--smart-theme-bg-color, rgba(30, 30, 30, 0.98));
@@ -431,4 +432,78 @@ textarea.vibe-input:focus {
         font-size: 0.95rem;
         min-height: 44px;
     }
+}
+
+/* ======================================================
+ * Selection Boundary Adjustments & More Settings Compact
+ * ====================================================== */
+.vibe-boundary-adjust-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin: 6px 0;
+}
+.vibe-adjust-btn {
+    padding: 4px 10px;
+    font-size: 0.9em;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    /* 阻止 iOS/Android 系统长按菜单和手势抢占触摸事件 */
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.vibe-adjust-btn:active {
+    transform: scale(0.95);
+}
+.vibe-adjust-left-dec, .vibe-adjust-right-inc {
+    border: 1px solid rgba(76, 175, 80, 0.4) !important;
+    background: rgba(76, 175, 80, 0.08) !important;
+    color: #81c784 !important;
+    box-shadow: 0 0 4px rgba(76, 175, 80, 0.1) !important;
+}
+.vibe-adjust-left-dec:hover, .vibe-adjust-right-inc:hover {
+    background: rgba(76, 175, 80, 0.18) !important;
+    box-shadow: 0 0 8px rgba(76, 175, 80, 0.35) !important;
+    border-color: #81c784 !important;
+}
+.vibe-adjust-left-inc, .vibe-adjust-right-dec {
+    border: 1px solid rgba(244, 67, 54, 0.4) !important;
+    background: rgba(244, 67, 54, 0.08) !important;
+    color: #e57373 !important;
+    box-shadow: 0 0 4px rgba(244, 67, 54, 0.1) !important;
+}
+.vibe-adjust-left-inc:hover, .vibe-adjust-right-dec:hover {
+    background: rgba(244, 67, 54, 0.18) !important;
+    box-shadow: 0 0 8px rgba(244, 67, 54, 0.35) !important;
+    border-color: #e57373 !important;
+}
+.vibe-writer-settings-compact .setting_item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    margin-bottom: 6px;
+}
+.vibe-writer-settings-compact .settings_label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+.vibe-writer-settings-compact select,
+.vibe-writer-settings-compact input,
+.vibe-writer-settings-compact textarea {
+    background: rgba(0, 0, 0, 0.25) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: var(--smart-theme-body-color) !important;
+}
+.vibe-writer-settings-compact .menu_button:hover {
+    background: rgba(255, 255, 255, 0.15) !important;
 }
