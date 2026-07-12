@@ -5,6 +5,7 @@ let selectedRange = null;
 let selectedText = "";
 let targetMesId = null;
 let generatedTextCache = "";
+let isGenerating = false;
 
 // 设备类型判定：触摸优先，宽度兜底
 const isMobileDevice = () => {
@@ -882,6 +883,7 @@ const bindInteractions = (btn, modal) => {
     // 生成与应用（使用事件委托，避免重绘后丢失绑定）
     $(document).off('click.vibe', '#vibe-gen-btn').on('click.vibe', '#vibe-gen-btn', async function (e) {
         e.preventDefault(); e.stopPropagation();
+        if ($(this).prop('disabled') || isGenerating) return;
         console.log('[Vibe] Generate button clicked');
         await runGeneration(modal);
     });
@@ -934,6 +936,7 @@ const bindInteractions = (btn, modal) => {
         // 生成与应用（移动端）
         $(document).off('click.vibe', '#vibe-gen-btn-mobile').on('click.vibe', '#vibe-gen-btn-mobile', async function (e) {
             e.preventDefault(); e.stopPropagation();
+            if ($(this).prop('disabled') || isGenerating) return;
             console.log('[Vibe] Generate button clicked (mobile)');
             await runGeneration(mobileModal);
         });
@@ -1338,6 +1341,12 @@ const getContextData = (chatData, targetIndex, charLimit) => {
 };
 
 const runGeneration = async (modal) => {
+    if (isGenerating) {
+        toastr.warning('已有改写正在生成中，请稍候');
+        return;
+    }
+    isGenerating = true;
+
     const pick = (base) => {
         let $el = modal.find('#' + base);
         if ($el && $el.length) return $el;
@@ -1348,6 +1357,15 @@ const runGeneration = async (modal) => {
     // 添加正在生成标记
     const $gBtn = pick('vibe-gen-btn') || modal.find('#vibe-gen-btn, #vibe-gen-btn-mobile');
     $gBtn.addClass('vibe-gen-loading');
+    $('#vibe-gen-btn, #vibe-gen-btn-mobile').prop('disabled', true);
+    const $allGenBtns = $('#vibe-gen-btn, #vibe-gen-btn-mobile');
+    $allGenBtns.each(function () {
+        const $btn = $(this);
+        if (!$btn.data('vibe-original-html')) {
+            $btn.data('vibe-original-html', $btn.html());
+        }
+        $btn.html('<i class="fa-solid fa-spinner fa-spin"></i> 加载中');
+    });
 
     const rawInstruction = (pick('vibe-input') && pick('vibe-input').val()) || '';
     let instruction = rawInstruction ? String(rawInstruction).trim() : "";
@@ -1656,7 +1674,16 @@ const runGeneration = async (modal) => {
         }
 
         // 恢复生成按钮状态
+        $('#vibe-gen-btn, #vibe-gen-btn-mobile').each(function () {
+            const $btn = $(this);
+            const original = $btn.data('vibe-original-html');
+            if (original) {
+                $btn.html(original);
+            }
+        });
         $gBtn.removeClass('vibe-gen-loading');
+        $('#vibe-gen-btn, #vibe-gen-btn-mobile').prop('disabled', false);
+        isGenerating = false;
     }
 };
 
