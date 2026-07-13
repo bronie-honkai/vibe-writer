@@ -3,7 +3,7 @@
 [![Version](https://img.shields.io/badge/version-2.0.2-blue.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-green.svg)]()
 
-## 📝 2.0.2 更新简讯
+## 📝 2.0.2 更新简讯`2026/7/13`
 
 - **操作保护折叠与状态同步修复**：修复了操作保护（二次确认）设置项漏掉 `syncSettingsUI()` 状态同步以及被排除在可折叠设置面板容器之外，导致无法跟随面板折叠的问题。
 
