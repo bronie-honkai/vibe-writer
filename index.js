@@ -1,4 +1,4 @@
-// index.js - Vibe Writer v1.2.0 (Architecture Refactor + ST Preset Integration)
+// index.js - Vibe Writer v2.0.2 (Architecture Refactor + ST Preset Integration)
 
 const extensionName = "vibe-writer";
 let selectedRange = null;
@@ -2229,7 +2229,6 @@ const initExtensionSettings = async () => {
                         <small class="vibe-hint" style="margin-top:4px;display:block;">自定义 API 将直接绕过酒馆内置通道，使用 OpenAI 兼容格式发起请求</small>
                     </div>
                 </div>
-            </div>
 
                 <!-- 二次确认 -->
                 <div class="setting_item">
@@ -2241,6 +2240,7 @@ const initExtensionSettings = async () => {
                         <span>开启二次确认（防止手滑误触"应用"）</span>
                     </label>
                 </div>
+
             </div>
         </div>
     </div>
@@ -2636,6 +2636,7 @@ const bindSettingsEvents = () => {
     $(document).on('change', '#vibe_confirm_before_apply, #vibe_confirm_before_apply_modal, #vibe_confirm_before_apply_modal_mobile', function () {
         vibeSettings.confirm_before_apply = $(this).prop('checked');
         saveSettings();
+        syncSettingsUI();
     });
 
     // 刷新主API模型列表

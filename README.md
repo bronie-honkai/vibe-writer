@@ -1,11 +1,15 @@
-# Vibe Writer v2.0.1
+# Vibe Writer v2.0.2
 
-[![Version](https://img.shields.io/badge/version-2.0.1-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-2.0.2-blue.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-green.svg)]()
+
+## 📝 2.0.2 更新简讯
+
+- **操作保护折叠与状态同步修复**：修复了操作保护（二次确认）设置项漏掉 `syncSettingsUI()` 状态同步以及被排除在可折叠设置面板容器之外，导致无法跟随面板折叠的问题。
 
 ## 📝 2.0.1 更新简讯`2026/7/12`
 
-- **生成中防重复点击与重入拦截**：引入全局 `isGenerating` 状态控制，在 PC 和移动端点击事件及 `runGeneration` 入口处进行前置防御和重入拦截，生成期间完全禁用生成按钮，避免网络卡顿时重复点击发起生成。
+- **生成中防重复点击与重入拦截**：引入全局 `isGenerating` 状态控制，在 PC 和移动端点击事件及 `runGeneration` 入口处进行前置防御 and 重入拦截，生成期间完全禁用生成按钮，避免网络卡顿时重复点击发起生成。
 - **按钮状态自适应保存与复位**：生成开始时，自动暂存原按钮 HTML 并展示旋转加载动画（`<i class="fa-solid fa-spinner fa-spin"></i> 加载中`）；在 `finally` 块中无论成功与否均原样复原按钮文本和状态，避免报错时按钮死锁。
 
 ## 📝 2.0.0 更新简讯`2026/7/11`
