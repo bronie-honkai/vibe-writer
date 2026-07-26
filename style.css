@@ -1,509 +1,1044 @@
+/* ============================================================================
+   Vibe Writer — 样式表
+   ----------------------------------------------------------------------------
+   设计原则
+   1. 原生优先：颜色、模糊、字号全部取自 SillyTavern 的 --SmartTheme* / --mainFontSize，
+      跟随用户主题。不再硬编码 Material 蓝绿黄。
+   2. 单一标尺：间距 / 圆角 / 字号 / 高度层 / 动效各只有一套令牌。
+   3. 样式归 CSS：类名承载外观，JS 模板里不再写装饰性 inline style
+      （仅保留 jQuery 运行时读写的 display / opacity）。
+   4. 克制使用 !important：只在需要压过酒馆自身 .menu_button / .text_pole 时使用。
+
+   注意：SillyTavern 的变量名是 PascalCase（--SmartThemeBodyColor），
+   小写连字符形式（--smart-theme-body-color）在酒馆里并不存在。
+
+   目录
+   §1  令牌
+   §2  悬浮触发按钮
+   §3  模态框外壳 / 标题栏 / 底部
+   §4  内容区通用控件
+   §5  信息条与参数抽屉
+   §6  选区边界微调
+   §7  模态框内嵌高级设置
+   §8  正则规则列表
+   §9  缩放手柄
+   §10 移动端
+   §11 扩展设置面板（注入酒馆侧栏）
+   §12 动效与无障碍
+   ========================================================================== */
+
+/* ─────────────────────────────── §1 令牌 ─────────────────────────────── */
 :root {
-    --vibe-width: 600px;
-    --vibe-height: 800px;
-    --vibe-z: 20000;
+    /* 强调色：取酒馆主题的引用色 */
+    --vibe-accent: var(--SmartThemeQuoteColor, #6ea8fe);
+    --vibe-ink: var(--SmartThemeBodyColor, #e0e0e0);
+    --vibe-em: var(--SmartThemeEmColor, #a0a0a0);
+    --vibe-line: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
+
+    /* 表面：叠在酒馆背景之上的三级半透明层 */
+    --vibe-surface: var(--SmartThemeBlurTintColor, rgba(24, 24, 28, 0.92));
+    --vibe-sunken: rgba(0, 0, 0, 0.24);
+    --vibe-sunken-2: rgba(0, 0, 0, 0.34);
+    --vibe-raise: rgba(255, 255, 255, 0.06);
+    --vibe-raise-2: rgba(255, 255, 255, 0.12);
+
+    /* 语义色：仅用于「扩大 / 缩小选区」这类需要方向暗示的地方 */
+    --vibe-grow: #6bbf73;
+    --vibe-shrink: #d1706b;
+    --vibe-warn: #d9a441;
+
+    /* 间距 */
+    --vibe-s1: 4px;
+    --vibe-s2: 8px;
+    --vibe-s3: 12px;
+    --vibe-s4: 16px;
+    --vibe-s5: 24px;
+
+    /* 圆角 */
+    --vibe-r1: 4px;
+    --vibe-r2: 6px;
+    --vibe-r3: 10px;
     --vibe-radius: 12px;
+
+    /* 字号：相对酒馆主字号，尊重用户的字体缩放 */
+    --vibe-fs-xs: calc(var(--mainFontSize, 15px) * 0.72);
+    --vibe-fs-sm: calc(var(--mainFontSize, 15px) * 0.82);
+    --vibe-fs-md: calc(var(--mainFontSize, 15px) * 0.92);
+    --vibe-fs-lg: calc(var(--mainFontSize, 15px) * 1.05);
+
+    /* 高度层 */
+    --vibe-e1: 0 1px 2px rgba(0, 0, 0, 0.2);
+    --vibe-e2: 0 4px 12px rgba(0, 0, 0, 0.28);
+    --vibe-e3: 0 16px 40px rgba(0, 0, 0, 0.45);
+
+    /* 动效 */
+    --vibe-dur: 160ms;
+    --vibe-ease: cubic-bezier(0.2, 0, 0.2, 1);
+
+    /* 几何 */
+    --vibe-z: 20000;
     --vibe-handle-height: 24px;
 }
 
-/* ======================================================
- * ������ (PC & Mobile Shared)
- * ====================================================== */
+/* ──────────────────── §2 悬浮触发按钮 ──────────────────── */
+/* 注意：JS 用 .hide() / .show() 控制显隐。
+   元素创建时带有 inline style="display:none"，
+   这样 jQuery .show() 只是移除 inline 值、回落到这里的 flex；
+   若靠样式表隐藏，jQuery 会塞一个 display:block 进来，
+   flex 布局（居中与间距）就全废了。 */
+#vibe-float-btn {
+    display: flex;
+    position: fixed;
+    z-index: calc(var(--vibe-z) + 1);
+    align-items: center;
+    gap: var(--vibe-s2);
+    padding: 7px 13px;
+    border-radius: var(--vibe-r2);
+    font-size: var(--vibe-fs-sm);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+
+    color: var(--vibe-ink);
+    background: var(--vibe-surface);
+    border: 1px solid var(--vibe-line);
+    box-shadow: var(--vibe-e2);
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength, 10px) * 2));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength, 10px) * 2));
+    transition: border-color var(--vibe-dur) var(--vibe-ease),
+                box-shadow var(--vibe-dur) var(--vibe-ease),
+                transform var(--vibe-dur) var(--vibe-ease);
+}
+
+#vibe-float-btn > i { color: var(--vibe-accent); }
+
+#vibe-float-btn:hover {
+    border-color: var(--vibe-accent);
+    box-shadow: var(--vibe-e3);
+    transform: translateY(-1px);
+}
+
+#vibe-float-btn:active { transform: translateY(0); }
+
+/* ─────────── §3 模态框外壳 / 标题栏 / 底部 ─────────── */
 #vibe-modal {
-    position: fixed !important;
-    z-index: var(--vibe-z) !important;
+    position: fixed;
+    z-index: var(--vibe-z);
     display: none;
     flex-direction: column;
-    pointer-events: auto;
-
-    /* Native Theme Integration */
-    background-color: var(--smart-theme-bg, rgba(30, 30, 30, 0.95));
-    color: var(--smart-theme-body-color, #ffffff);
-    border: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.1));
     box-sizing: border-box;
+    overflow: hidden;
 
-    /* Glassmorphism */
-    backdrop-filter: blur(var(--smart-theme-blur-strength, 10px));
-    -webkit-backdrop-filter: blur(var(--smart-theme-blur-strength, 10px));
-    
-    /* Animation & Stability */
+    /* 声明为尺寸容器，让内部能按「窗口当前高度」渐进折叠（见 §10 末尾）。
+       酒馆自身样式表也在用 @container，这里是安全的基线特性。 */
+    container-type: size;
+    container-name: vibe-modal;
+
+    /* container-type: size 会忽略内容来计算自身尺寸，所以宽高必须始终是确定值。
+       这里放在基础规则里而不是只写在 @media (min-width:768px) 内 ——
+       否则窄窗口（无触摸的窄桌面窗口走的仍是这个桌面模态）会塌成 0×0。
+       JS 只在拖拽四角时写内联宽高，首次打开完全依赖这里。 */
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) translateZ(0);
+    width: min(520px, calc(100vw - 24px));
+    height: min(700px, calc(100vh - 24px));
+
+    color: var(--vibe-ink);
+    font-size: var(--vibe-fs-md);
+    background: var(--vibe-surface);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-radius);
+    box-shadow: var(--vibe-e3);
+
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength, 10px) * 2));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength, 10px) * 2));
+
+    /* 拖拽时保持合成层稳定 */
     transform: translateZ(0);
     will-change: transform;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    overflow: hidden;
 }
 
-#vibe-modal.active {
-    display: flex;
-}
+#vibe-modal.active { display: flex; }
 
-/* Disable backdrop-filter during drag / resize to prevent compositing layer tearing */
+#vibe-modal *,
+#vibe-modal-mobile *,
+.vibe-writer-settings * { box-sizing: border-box; }
+
+/* 拖拽 / 缩放期间关掉毛玻璃，避免合成层撕裂 */
 #vibe-modal.vibe-transforming,
 #vibe-modal-mobile.vibe-transforming {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
-/* ======================================================
- * Header
- * ====================================================== */
+/* 标题栏与底部操作栏是「窗框」，刻意压到最薄 ——
+   窗口折起来时它们就是仅存的那一条。 */
 .vibe-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-
-    padding: 10px 14px;
-    background-color: var(--smart-theme-header-bg, rgba(40, 40, 40, 0.9));
-    border-bottom: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.1));
-    min-height: 50px;
+    gap: var(--vibe-s2);
+    flex: none;
+    min-height: 0;
+    padding: 6px var(--vibe-s3);
+    background: var(--vibe-sunken);
+    border-bottom: 1px solid var(--vibe-line);
+    cursor: move;
     user-select: none;
 }
 
 .vibe-title {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--smart-theme-header-color, #ffffff);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--vibe-s2);
+    min-width: 0;
+    font-size: var(--vibe-fs-lg);
+    font-weight: 700;
+    color: var(--vibe-ink);
+    /* 不许折行 —— 标题一换行标题栏就变高，折叠断点会跟着失准 */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
+.vibe-title > i { color: var(--vibe-accent); }
+
 .vibe-close-btn {
-    background: none;
-    border: none;
-    font-size: 1.2rem;
-    color: var(--smart-theme-header-color, #ffffff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: var(--vibe-fs-lg);
+    line-height: 1;
+    color: var(--vibe-em);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--vibe-r2);
     cursor: pointer;
-    opacity: 0.7;
-    transition: opacity 0.2s;
+    transition: color var(--vibe-dur) var(--vibe-ease),
+                background var(--vibe-dur) var(--vibe-ease);
 }
 
 .vibe-close-btn:hover {
-    opacity: 1;
+    color: var(--vibe-ink);
+    background: var(--vibe-raise-2);
 }
 
-/* ======================================================
- * Content Area
- * ====================================================== */
 .vibe-content {
-    flex: 1;
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 14px;
+    gap: var(--vibe-s2);
+    padding: var(--vibe-s3);
     overflow-y: auto;
-    background-color: transparent; /* Let container bg show through */
+    background: transparent;
 }
 
-/* Settings Row */
-.vibe-settings-row {
+.vibe-footer {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding-bottom: 15px;
-    border-bottom: 1px dashed var(--smart-theme-border-color, rgba(255, 255, 255, 0.2));
+    justify-content: flex-end;
+    gap: var(--vibe-s2);
+    flex: none;
+    min-height: 0;
+    padding: 6px var(--vibe-s3);
+    background: var(--vibe-sunken);
+    border-top: 1px solid var(--vibe-line);
 }
 
-.vibe-settings-flex {
-    display: flex;
-    gap: 10px;
+/* ── 主操作按钮 ── */
+.vibe-btn {
+    display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-}
-
-.vibe-settings-label {
-    font-size: 0.85rem;
+    justify-content: center;
+    gap: var(--vibe-s2);
+    padding: 8px 20px;
+    font-family: inherit;
+    font-size: var(--vibe-fs-md);
     font-weight: 600;
-    opacity: 0.9;
+    line-height: 1.4;
+    color: var(--vibe-ink);
+    background: var(--vibe-raise);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r2);
+    cursor: pointer;
+    transition: background var(--vibe-dur) var(--vibe-ease),
+                border-color var(--vibe-dur) var(--vibe-ease),
+                color var(--vibe-dur) var(--vibe-ease);
 }
 
-/* Selects & Inputs */
-select.vibe-select, input.vibe-input-text {
-    background-color: var(--smart-theme-input-bg, rgba(0, 0, 0, 0.3));
-    color: var(--smart-theme-input-color, #ffffff);
-    border: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.2));
-    padding: 6px 10px;
-    border-radius: 4px;
-    outline: none;
-    font-family: inherit;
-    font-size: 0.9rem;
+.vibe-btn:hover:not(:disabled) {
+    background: var(--vibe-raise-2);
+    border-color: var(--vibe-accent);
 }
 
-select.vibe-select:focus, input.vibe-input-text:focus {
-    border-color: var(--smart-theme-focus-color, #1976d2);
+.vibe-btn:active:not(:disabled) { transform: translateY(1px); }
+
+.vibe-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
-/* Range Slider */
-.vibe-slider {
-    flex: 1;
-    accent-color: var(--smart-theme-color, #1976d2);
+/* 生成 = 主按钮，用主题强调色 */
+#vibe-gen-btn,
+#vibe-gen-btn-mobile {
+    color: #fff;
+    background: var(--vibe-accent);
+    border-color: transparent;
 }
 
-/* Text Areas */
-.vibe-original-box, textarea.vibe-input, #vibe-diff-view {
-    font-size: 0.9rem;
-    padding: 10px;
-    color: var(--smart-theme-body-color, #ffffff);
-    background-color: var(--smart-theme-input-bg, rgba(0, 0, 0, 0.3));
-    border: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.2));
-    border-radius: 6px;
-    font-family: inherit;
-    line-height: 1.5;
+#vibe-gen-btn:hover:not(:disabled),
+#vibe-gen-btn-mobile:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vibe-accent) 82%, #fff);
+    border-color: transparent;
 }
 
+/* 生成中 */
+#vibe-gen-btn.vibe-gen-loading,
+#vibe-gen-btn-mobile.vibe-gen-loading {
+    color: #241c05;
+    background: var(--vibe-warn);
+    border-color: transparent;
+    animation: vibe-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes vibe-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(217, 164, 65, 0.5); }
+    50%      { box-shadow: 0 0 0 5px rgba(217, 164, 65, 0); }
+}
+
+/* 应用 = 次要按钮，仅在可用时用强调色描边点出来 */
+#vibe-apply-btn:not(:disabled),
+#vibe-apply-btn-mobile:not(:disabled) {
+    color: var(--vibe-accent);
+    background: color-mix(in srgb, var(--vibe-accent) 14%, transparent);
+    border-color: color-mix(in srgb, var(--vibe-accent) 45%, transparent);
+}
+
+#vibe-apply-btn:not(:disabled):hover,
+#vibe-apply-btn-mobile:not(:disabled):hover {
+    color: #fff;
+    background: var(--vibe-accent);
+    border-color: transparent;
+}
+
+/* ──────────────── §4 内容区通用控件 ──────────────── */
+/* 原文预览 */
 .vibe-original-box {
-    max-height: 100px;
+    max-height: 108px;
+    padding: var(--vibe-s2) var(--vibe-s3);
     overflow-y: auto;
-    border-left: 3px solid var(--smart-theme-color, #1976d2);
+    font-size: var(--vibe-fs-sm);
+    line-height: 1.6;
+    color: var(--vibe-em);
+    background: var(--vibe-sunken);
+    border: 1px solid var(--vibe-line);
+    border-left: 3px solid var(--vibe-accent);
+    border-radius: var(--vibe-r2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
-textarea.vibe-input {
-    min-height: 80px;
+/* 指令 / 结果文本域 */
+#vibe-modal textarea.vibe-input,
+#vibe-modal-mobile textarea.vibe-input {
+    width: 100%;
+    padding: var(--vibe-s2) var(--vibe-s3);
+    font-family: inherit;
+    font-size: var(--vibe-fs-md);
+    line-height: 1.6;
+    color: var(--vibe-ink);
+    background: var(--vibe-sunken-2);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r2);
+    transition: border-color var(--vibe-dur) var(--vibe-ease),
+                box-shadow var(--vibe-dur) var(--vibe-ease);
+}
+
+#vibe-modal textarea.vibe-input:focus,
+#vibe-modal-mobile textarea.vibe-input:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--vibe-accent) 65%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--vibe-accent) 16%, transparent);
+}
+
+/* 用 height 表达「舒适高度」，而不是 min-height。
+   min-height 会在窗口变矮时硬撑住尺寸，把 .vibe-content 挤成一条带滚动条的缝 ——
+   这正是窗口拉小后看起来被压烂的原因。改成 flex 基准后可以一路缩到 0。 */
+#vibe-input, #vibe-input-mobile {
+    flex: 0 1 auto;
+    height: 76px;
+    min-height: 0;
     max-height: 200px;
     resize: vertical;
 }
 
-textarea.vibe-input:focus {
-    border-color: var(--smart-theme-focus-color, #1976d2);
-    outline: none;
-}
-
-#vibe-diff-view {
-    flex: 1;
+#vibe-diff-view, #vibe-diff-view-mobile {
+    flex: 1 1 auto;
+    height: 120px;
+    min-height: 0;
+    resize: vertical;
     white-space: pre-wrap;
-    overflow-y: auto;
 }
 
-/* ======================================================
- * Footer
- * ====================================================== */
-.vibe-footer {
+/* 原文预览与边界微调条同样不许硬撑高度 */
+.vibe-original-box { flex: 0 1 auto; }
+.vibe-boundary-adjust-bar { flex: 0 0 auto; }
+
+/* 数字输入（参考字数 / 上下限） */
+#vibe-modal input[type="number"],
+#vibe-modal-mobile input[type="number"] {
+    width: 100%;
+    padding: 5px var(--vibe-s2);
+    font-family: inherit;
+    font-size: var(--vibe-fs-sm);
+    color: var(--vibe-ink);
+    background: var(--vibe-sunken-2);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r1);
+    transition: border-color var(--vibe-dur) var(--vibe-ease);
+}
+
+#vibe-modal input[type="number"]:focus,
+#vibe-modal-mobile input[type="number"]:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--vibe-accent) 65%, transparent);
+}
+
+/* ─────────── §5 信息条与参数抽屉 ─────────── */
+.vibe-infobar {
     display: flex;
-    justify-content: flex-end;
-    gap: 12px;
-    padding: 14px;
-    background-color: var(--smart-theme-header-bg, rgba(40, 40, 40, 0.9));
-    border-top: 1px solid var(--smart-theme-border-color, rgba(255, 255, 255, 0.1));
-}
-
-.vibe-btn {
-    padding: 8px 20px;
-    border-radius: 4px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    cursor: pointer;
-    border: 1px solid transparent;
-    transition: all 0.2s ease;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-#vibe-gen-btn, #vibe-gen-btn-mobile {
-    background-color: #1976d2 !important;
-    border-color: #1e88e5 !important;
-    color: #fff !important;
-    box-shadow: 0 0 8px rgba(25, 118, 210, 0.25) !important;
-    transition: all 0.2s ease !important;
-}
-#vibe-gen-btn:hover, #vibe-gen-btn-mobile:hover {
-    background-color: #1e88e5 !important;
-    box-shadow: 0 4px 12px rgba(25, 118, 210, 0.45) !important;
-}
-#vibe-gen-btn.vibe-gen-loading, #vibe-gen-btn-mobile.vibe-gen-loading {
-    background-color: #fbc02d !important;
-    border-color: #fdd835 !important;
-    color: #333 !important;
-    box-shadow: 0 0 15px rgba(251, 192, 45, 0.7) !important;
-    animation: vibe-yellow-pulse 1.5s infinite alternate !important;
-}
-@keyframes vibe-yellow-pulse {
-    0% { box-shadow: 0 0 8px rgba(251, 192, 45, 0.4); }
-    100% { box-shadow: 0 0 18px rgba(251, 192, 45, 0.9); }
-}
-
-#vibe-apply-btn, #vibe-apply-btn-mobile {
-    transition: all 0.2s ease !important;
-}
-#vibe-apply-btn:not(:disabled), #vibe-apply-btn-mobile:not(:disabled) {
-    background-color: #2e7d32 !important;
-    border-color: #43a047 !important;
-    color: #fff !important;
-    box-shadow: 0 0 8px rgba(46, 125, 50, 0.3) !important;
-}
-#vibe-apply-btn:not(:disabled):hover, #vibe-apply-btn-mobile:not(:disabled):hover {
-    background-color: #388e3c !important;
-    box-shadow: 0 4px 12px rgba(46, 125, 50, 0.55) !important;
-}
-#vibe-apply-btn:disabled, #vibe-apply-btn-mobile:disabled {
-    background-color: transparent !important;
-    border-color: var(--smart-theme-border-color, #555) !important;
-    color: var(--smart-theme-border-color, #777) !important;
-    cursor: not-allowed !important;
-    box-shadow: none !important;
-    opacity: 0.5 !important;
-}
-
-/* ======================================================
- * Resizer Handles
- * ====================================================== */
-.vibe-resize-handle {
-    position: absolute;
-    z-index: 20001;
-    width: 16px;
-    height: 16px;
-    background: transparent;
-}
-.vibe-resize-br {
-    bottom: 0;
-    right: 0;
-    cursor: nwse-resize;
-}
-.vibe-resize-br::after {
-    content: '';
-    position: absolute;
-    bottom: 4px;
-    right: 4px;
-    width: 6px;
-    height: 6px;
-    border-right: 2px solid var(--smart-theme-border-color, #888);
-    border-bottom: 2px solid var(--smart-theme-border-color, #888);
-}
-
-/* ======================================================
- * Responsive
- * ====================================================== */
-@media (min-width: 768px) {
-    #vibe-modal {
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%) translateZ(0);
-        width: 500px;
-        height: 700px;
-        border-radius: var(--vibe-radius);
-        resize: none;
-    }
-}
-
-
-
-/* ======================================================
- * Float Button (Trigger)
- * ====================================================== */
-#vibe-float-btn {
-    display: none;
-    position: fixed;
-    z-index: 20001;
     align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 6px;
-    font-size: 0.85rem;
+    gap: var(--vibe-s2);
+    flex: none;
+    font-size: var(--vibe-fs-sm);
+    color: var(--vibe-em);
+}
+
+.vibe-infobar-stats { flex: 1 1 auto; min-width: 0; }
+
+.vibe-infobar-stats strong {
+    font-weight: 700;
+    color: var(--vibe-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 「参数」开关 */
+.vibe-infobar-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    padding: 4px 9px;
+    font-size: var(--vibe-fs-xs);
     font-weight: 600;
+    color: var(--vibe-em);
+    background: var(--vibe-raise);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r1);
     cursor: pointer;
     user-select: none;
-    white-space: nowrap;
-
-    /* Theme Colors */
-    background: var(--smart-theme-color, #1976d2);
-    color: #fff;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-#vibe-float-btn:hover {
-    transform: scale(1.05);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    transition: color var(--vibe-dur) var(--vibe-ease),
+                background var(--vibe-dur) var(--vibe-ease);
 }
 
-/* ======================================================
- * Extension Settings Panel (Native ST Alignment)
- * ====================================================== */
-.vibe-writer-settings {
-    margin-bottom: 8px;
+.vibe-infobar-toggle:hover {
+    color: var(--vibe-ink);
+    background: var(--vibe-raise-2);
 }
-.vibe-writer-settings .inline-drawer-content {
-    padding: 10px 5px;
+
+/* 参数抽屉（display 由 jQuery slideToggle 控制） */
+.vibe-drawer {
+    padding: var(--vibe-s3);
+    background: var(--vibe-sunken);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r3);
 }
-.vibe-writer-settings .setting_item {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    padding: 8px 10px;
-}
-.vibe-writer-settings .settings_label {
+
+.vibe-compact-controls {
     display: flex;
-    align-items: center;
-    gap: 10px;
-}
-.vibe-writer-settings .vibe-hint {
-    display: block;
-    opacity: 0.5;
-    font-size: 0.8rem;
-    margin-top: 4px;
-}
-.vibe-writer-settings .vibe-flex-container {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
-.vibe-writer-settings .vibe-flex1 {
-    flex: 1;
-}
-.vibe-writer-settings .inline-drawer-icon.up {
-    transform: rotate(180deg);
-}
-#vibe-diff-view, #vibe-diff-view-mobile { resize: vertical !important; min-height: 100px !important; max-height: none !important; flex: 1; }
-
-/* ======================================================
- * Mobile Fullscreen Mode (#vibe-modal-mobile)
- * ====================================================== */
-#vibe-modal-mobile {
-    display: none;
     flex-direction: column;
-    position: fixed;
-    z-index: 99999 !important;
-    top: 0 !important;
-    left: 0 !important;
-    bottom: 0 !important;
-    right: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    transform: none !important;
-    border-radius: 0 !important;
-    background-color: var(--smart-theme-bg-color, rgba(30, 30, 30, 0.98));
-    border: none;
-    overflow: hidden;
+    gap: var(--vibe-s2);
 }
 
-#vibe-modal-mobile.active {
+/* 一行一个「标签 + 输入框」 */
+.vibe-field-row {
     display: flex;
+    align-items: center;
+    gap: var(--vibe-s3);
 }
 
-#vibe-modal-mobile .vibe-resize-handle,
-#vibe-modal-mobile .vibe-mobile-handle {
-    display: none !important;
+.vibe-field-label {
+    flex: none;
+    width: 52px;
+    margin: 0;
+    font-size: var(--vibe-fs-sm);
+    color: var(--vibe-em);
 }
 
-#vibe-modal-mobile .vibe-header {
-    padding: 12px 16px;
-    min-height: 54px;
+.vibe-field-row input { flex: 1 1 auto; min-width: 0; }
+
+/* 移动端三列紧凑排布 */
+.vibe-mobile-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--vibe-s2);
+    font-size: var(--vibe-fs-xs);
+    color: var(--vibe-em);
 }
 
-#vibe-modal-mobile .vibe-close-btn {
-    font-size: 1.6rem;
-    padding: 8px 12px;
-    min-width: 44px;
-    min-height: 44px;
+.vibe-mobile-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+/* 「展开更多设置项」 */
+.vibe-toggle-more-settings {
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: var(--vibe-s2);
+    margin-top: var(--vibe-s1);
+    padding: 6px;
+    font-size: var(--vibe-fs-xs);
+    font-weight: 600;
+    color: var(--vibe-em);
+    background: var(--vibe-raise);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r1);
+    cursor: pointer;
+    user-select: none;
+    transition: color var(--vibe-dur) var(--vibe-ease),
+                background var(--vibe-dur) var(--vibe-ease);
 }
 
-#vibe-modal-mobile .vibe-content {
-    flex: 1;
-    padding: 12px 16px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+.vibe-toggle-more-settings:hover {
+    color: var(--vibe-ink);
+    background: var(--vibe-raise-2);
 }
 
-#vibe-modal-mobile .vibe-footer {
-    padding: 12px 16px;
-    gap: 10px;
+/* display 由 jQuery slideToggle 控制 */
+.vibe-more-settings-container {
+    margin-top: var(--vibe-s2);
+    padding-top: var(--vibe-s2);
+    border-top: 1px dashed var(--vibe-line);
 }
 
-#vibe-modal-mobile .vibe-btn {
-    padding: 12px 20px;
-    font-size: 1rem;
-    min-height: 48px;
-    flex: 1;
-}
-
-#vibe-gen-btn-mobile:disabled {
-    background-color: transparent;
-    border-color: var(--smart-theme-border-color, #555);
-    color: var(--smart-theme-border-color, #777);
-    cursor: not-allowed;
-    box-shadow: none;
-}
-
-/* ======================================================
- * Mobile Float Button Enhancement
- * ====================================================== */
-@media (max-width: 767px) {
-    #vibe-float-btn {
-        padding: 12px 18px;
-        font-size: 0.95rem;
-        min-height: 44px;
-    }
-}
-
-/* ======================================================
- * Selection Boundary Adjustments & More Settings Compact
- * ====================================================== */
+/* ──────────── §6 选区边界微调 ──────────── */
 .vibe-boundary-adjust-bar {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    background: rgba(0, 0, 0, 0.15);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 6px;
-    padding: 6px 10px;
-    margin: 6px 0;
+    justify-content: space-between;
+    gap: var(--vibe-s2);
+    flex: none;
+    padding: 6px var(--vibe-s3);
+    background: var(--vibe-sunken);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r2);
 }
+
+.vibe-boundary-group {
+    display: flex;
+    align-items: center;
+    gap: var(--vibe-s1);
+    min-width: 0;
+}
+
+.vibe-boundary-label {
+    font-size: var(--vibe-fs-xs);
+    color: var(--vibe-em);
+    white-space: nowrap;
+}
+
 .vibe-adjust-btn {
-    padding: 4px 10px;
-    font-size: 0.9em;
-    border-radius: 4px;
+    padding: 3px 10px;
+    font-family: inherit;
+    font-size: var(--vibe-fs-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    border-radius: var(--vibe-r1);
     cursor: pointer;
-    transition: all 0.15s ease;
-    /* 阻止 iOS/Android 系统长按菜单和手势抢占触摸事件 */
+    transition: background var(--vibe-dur) var(--vibe-ease),
+                border-color var(--vibe-dur) var(--vibe-ease);
+    /* 阻止 iOS/Android 长按菜单与手势抢占触摸事件 */
     touch-action: manipulation;
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
 }
-.vibe-adjust-btn:active {
-    transform: scale(0.95);
+
+.vibe-adjust-btn:active { transform: scale(0.94); }
+
+/* 扩大选区 = 绿；缩小选区 = 红。方向语义，保留原有配色含义 */
+.vibe-adjust-left-dec,
+.vibe-adjust-right-inc {
+    color: var(--vibe-grow);
+    background: color-mix(in srgb, var(--vibe-grow) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--vibe-grow) 40%, transparent);
 }
-.vibe-adjust-left-dec, .vibe-adjust-right-inc {
-    border: 1px solid rgba(76, 175, 80, 0.4) !important;
-    background: rgba(76, 175, 80, 0.08) !important;
-    color: #81c784 !important;
-    box-shadow: 0 0 4px rgba(76, 175, 80, 0.1) !important;
+
+.vibe-adjust-left-dec:hover,
+.vibe-adjust-right-inc:hover {
+    background: color-mix(in srgb, var(--vibe-grow) 24%, transparent);
+    border-color: var(--vibe-grow);
 }
-.vibe-adjust-left-dec:hover, .vibe-adjust-right-inc:hover {
-    background: rgba(76, 175, 80, 0.18) !important;
-    box-shadow: 0 0 8px rgba(76, 175, 80, 0.35) !important;
-    border-color: #81c784 !important;
+
+.vibe-adjust-left-inc,
+.vibe-adjust-right-dec {
+    color: var(--vibe-shrink);
+    background: color-mix(in srgb, var(--vibe-shrink) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--vibe-shrink) 40%, transparent);
 }
-.vibe-adjust-left-inc, .vibe-adjust-right-dec {
-    border: 1px solid rgba(244, 67, 54, 0.4) !important;
-    background: rgba(244, 67, 54, 0.08) !important;
-    color: #e57373 !important;
-    box-shadow: 0 0 4px rgba(244, 67, 54, 0.1) !important;
+
+.vibe-adjust-left-inc:hover,
+.vibe-adjust-right-dec:hover {
+    background: color-mix(in srgb, var(--vibe-shrink) 24%, transparent);
+    border-color: var(--vibe-shrink);
 }
-.vibe-adjust-left-inc:hover, .vibe-adjust-right-dec:hover {
-    background: rgba(244, 67, 54, 0.18) !important;
-    box-shadow: 0 0 8px rgba(244, 67, 54, 0.35) !important;
-    border-color: #e57373 !important;
+
+/* ──────── §7 模态框内嵌高级设置 ──────── */
+.vibe-writer-settings-compact {
+    display: flex;
+    flex-direction: column;
+    gap: var(--vibe-s2);
+    font-size: var(--vibe-fs-sm);
+    text-align: left;
+    color: var(--vibe-ink);
 }
+
 .vibe-writer-settings-compact .setting_item {
-    padding: 8px 10px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    margin-bottom: 6px;
+    padding: var(--vibe-s2) var(--vibe-s3);
+    background: var(--vibe-sunken);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r2);
 }
+
 .vibe-writer-settings-compact .settings_label {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-weight: 600;
+    margin-bottom: var(--vibe-s2);
+    font-size: var(--vibe-fs-sm);
+    font-weight: 700;
 }
+
+.vibe-writer-settings-compact .settings_label > i { color: var(--vibe-accent); }
+
+/* 紧凑表单域 */
+.vibe-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.vibe-field + .vibe-field { margin-top: var(--vibe-s2); }
+
+.vibe-field-cap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    font-size: var(--vibe-fs-xs);
+    color: var(--vibe-em);
+}
+
+/* 并排按钮组 */
+.vibe-btn-row {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+}
+
+.vibe-btn-row > * { flex: 1 1 0; min-width: 0; }
+
+/* 一行「下拉框 + 图标按钮」 */
+.vibe-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.vibe-inline-row > select,
+.vibe-inline-row > input { flex: 1 1 auto; min-width: 0; }
+
+.vibe-icon-btn { flex: none; }
+
+/* 自定义 API 区块：用警示色描边，暗示「绕过酒馆通道」 */
+.vibe-custom-api-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--vibe-s2) var(--vibe-s3);
+    background: color-mix(in srgb, var(--vibe-warn) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--vibe-warn) 32%, transparent);
+    border-radius: var(--vibe-r2);
+}
+
+/* 模态框内的表单控件统一外观 */
 .vibe-writer-settings-compact select,
-.vibe-writer-settings-compact input,
+.vibe-writer-settings-compact input[type="text"],
+.vibe-writer-settings-compact input[type="password"],
 .vibe-writer-settings-compact textarea {
-    background: rgba(0, 0, 0, 0.25) !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
-    color: var(--smart-theme-body-color) !important;
+    width: 100%;
+    padding: 5px var(--vibe-s2);
+    font-family: inherit;
+    font-size: var(--vibe-fs-sm);
+    color: var(--vibe-ink);
+    background: var(--vibe-sunken-2);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r1);
 }
+
+.vibe-writer-settings-compact textarea {
+    resize: vertical;
+    line-height: 1.55;
+}
+
+.vibe-writer-settings-compact select:focus,
+.vibe-writer-settings-compact input:focus,
+.vibe-writer-settings-compact textarea:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--vibe-accent) 65%, transparent);
+}
+
+/* 模态框内的 .menu_button 需要压过酒馆的默认宽度与内边距 */
+.vibe-writer-settings-compact .menu_button {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: auto;
+    padding: 5px var(--vibe-s2) !important;
+    margin: 0 !important;
+    font-size: var(--vibe-fs-xs);
+    white-space: nowrap;
+    color: var(--vibe-ink);
+    background: var(--vibe-raise);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r1);
+    cursor: pointer;
+    transition: background var(--vibe-dur) var(--vibe-ease),
+                border-color var(--vibe-dur) var(--vibe-ease);
+}
+
 .vibe-writer-settings-compact .menu_button:hover {
-    background: rgba(255, 255, 255, 0.15) !important;
+    background: var(--vibe-raise-2);
+    border-color: var(--vibe-accent);
+}
+
+/* 危险操作（删除配置） */
+.vibe-btn-danger {
+    color: var(--vibe-shrink) !important;
+    background: color-mix(in srgb, var(--vibe-shrink) 12%, transparent) !important;
+    border-color: color-mix(in srgb, var(--vibe-shrink) 40%, transparent) !important;
+}
+
+.vibe-btn-danger:hover {
+    color: #fff !important;
+    background: var(--vibe-shrink) !important;
+    border-color: transparent !important;
+}
+
+.vibe-btn-danger.disabled {
+    pointer-events: none;
+    opacity: 0.45;
+}
+
+/* 勾选项 */
+.vibe-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 var(--vibe-s1);
+    font-size: var(--vibe-fs-sm);
+    font-weight: normal;
+    color: var(--vibe-ink);
+    cursor: pointer;
+    user-select: none;
+}
+
+.vibe-check input { flex: none; margin: 0; accent-color: var(--vibe-accent); cursor: pointer; }
+
+/* ──────────────── §8 正则规则列表 ──────────────── */
+.vibe-regex-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--vibe-s1);
+    padding: var(--vibe-s2);
+    margin-bottom: 6px;
+    text-align: left;
+    background: var(--vibe-sunken);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r2);
+}
+
+.vibe-regex-head {
+    display: flex;
+    align-items: center;
+    gap: var(--vibe-s2);
+}
+
+.vibe-regex-no {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: var(--vibe-fs-xs);
+    color: var(--vibe-em);
+    opacity: 0.7;
+}
+
+.vibe-regex-delete {
+    flex: none;
+    margin-left: auto;
+    cursor: pointer;
+}
+
+.vibe-regex-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vibe-regex-field > label {
+    margin: 0;
+    font-size: var(--vibe-fs-xs);
+    color: var(--vibe-em);
+}
+
+.vibe-regex-pattern,
+.vibe-regex-replacement {
+    font-family: ui-monospace, Consolas, monospace !important;
+    font-size: var(--vibe-fs-xs) !important;
+}
+
+/* ──────────────── §9 缩放手柄 ──────────────── */
+/* 四个角都要定位。以前只写了 .vibe-resize-br，
+   另外三个 position:absolute 却没有偏移量，全部堆在左上角 ——
+   JS 里 tl / tr / bl 的缩放逻辑其实是齐全的（见 setupCornerResize）。 */
+.vibe-resize-handle {
+    position: absolute;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    background: transparent;
+}
+
+.vibe-resize-tl { top: 0; left: 0; cursor: nwse-resize; }
+.vibe-resize-tr { top: 0; right: 0; cursor: nesw-resize; }
+.vibe-resize-bl { bottom: 0; left: 0; cursor: nesw-resize; }
+.vibe-resize-br { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* 只在右下角画出可见的抓握纹，避免四角都有视觉噪声 */
+.vibe-resize-br::after {
+    content: '';
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid var(--vibe-line);
+    border-bottom: 2px solid var(--vibe-line);
+    transition: border-color var(--vibe-dur) var(--vibe-ease);
+}
+
+.vibe-resize-br:hover::after {
+    border-right-color: var(--vibe-accent);
+    border-bottom-color: var(--vibe-accent);
+}
+
+/* 顶部拖拽条（窄屏抓握区） */
+.vibe-mobile-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    height: var(--vibe-handle-height);
+    cursor: ns-resize;
+    touch-action: none;
+}
+
+.vibe-mobile-handle-bar {
+    width: 38px;
+    height: 4px;
+    background: var(--vibe-line);
+    border-radius: 99px;
+    transition: background var(--vibe-dur) var(--vibe-ease);
+}
+
+.vibe-mobile-handle:hover .vibe-mobile-handle-bar { background: var(--vibe-accent); }
+
+/* ──────────────── §10 移动端 ──────────────── */
+/* 桌面用四角手柄，不需要顶部拖拽条（尺寸与居中已在 §3 基础规则里给出） */
+@media (min-width: 768px) {
+    #vibe-modal .vibe-mobile-handle { display: none; }
+}
+
+/* 移动端：全屏 */
+#vibe-modal-mobile {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--vibe-z) + 2);
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+
+    color: var(--vibe-ink);
+    font-size: var(--vibe-fs-md);
+    background: var(--SmartThemeBlurTintColor, rgba(20, 20, 24, 0.98));
+    border: none;
+    border-radius: 0;
+    transform: none;
+}
+
+#vibe-modal-mobile.active { display: flex; }
+
+#vibe-modal-mobile .vibe-resize-handle,
+#vibe-modal-mobile .vibe-mobile-handle { display: none; }
+
+#vibe-modal-mobile .vibe-header {
+    padding: var(--vibe-s3) var(--vibe-s4);
+    cursor: default;
+}
+
+/* 触摸目标不小于 44px */
+#vibe-modal-mobile .vibe-close-btn {
+    width: 44px;
+    height: 44px;
+    font-size: calc(var(--mainFontSize, 15px) * 1.4);
+}
+
+#vibe-modal-mobile .vibe-content {
+    -webkit-overflow-scrolling: touch;
+}
+
+#vibe-modal-mobile .vibe-btn {
+    flex: 1 1 0;
+    min-height: 46px;
+    font-size: var(--vibe-fs-lg);
+}
+
+@media (max-width: 767px) {
+    #vibe-float-btn {
+        padding: 10px 16px;
+        min-height: 42px;
+        font-size: var(--vibe-fs-md);
+    }
+}
+
+/* ── 按窗口高度渐进折叠 ──
+   拖矮时不该只是把内容挤烂，而应逐层让位：
+   先丢掉参考性的行，再丢正文区，最后连操作栏一起收掉，折成一条标题栏。
+   门槛值与 JS 里的最小高度钳制（onCornerResize）保持呼应。 */
+
+/* 门槛值按实测窗框高度留了余量：
+   标题栏约 41px（收尾按钮固定 28px），操作栏约 50px（大字号下约 57px），
+   两者合计约 91–98px。断点都取在「会被裁切之前」。 */
+
+/* 1) 矮：参考性的行让位，保住两个输入框 */
+@container vibe-modal (max-height: 300px) {
+    .vibe-original-box,
+    .vibe-boundary-adjust-bar { display: none; }
+    .vibe-content { gap: 6px; padding: var(--vibe-s2); }
+    #vibe-input { height: 48px; }
+}
+
+/* 2) 很矮：正文区整体让位，只留标题栏 + 操作栏（此时正文已不足 60px，纯属噪声） */
+@container vibe-modal (max-height: 160px) {
+    .vibe-content { display: none; }
+}
+
+/* 3) 极矮：连操作栏一起收掉，折成一条标题栏 */
+@container vibe-modal (max-height: 104px) {
+    .vibe-footer { display: none; }
+}
+
+/* ──── §11 扩展设置面板（注入酒馆侧栏）──── */
+/* 这里刻意保持克制：沿用酒馆原生的 inline-drawer / setting_item /
+   settings_label / text_pole / menu_button，只补间距与层次。 */
+.vibe-writer-settings { margin-bottom: var(--vibe-s2); }
+
+.vibe-writer-settings .inline-drawer-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--vibe-s2);
+    padding: var(--vibe-s2) var(--vibe-s1);
+}
+
+.vibe-writer-settings .setting_item {
+    padding: var(--vibe-s2) var(--vibe-s3);
+    background: var(--vibe-sunken);
+    border: 1px solid var(--vibe-line);
+    border-radius: var(--vibe-r2);
+}
+
+.vibe-writer-settings .settings_label {
+    display: flex;
+    align-items: center;
+    gap: var(--vibe-s2);
+    margin-bottom: var(--vibe-s2);
+    font-weight: 700;
+}
+
+.vibe-writer-settings .settings_label > i { color: var(--vibe-accent); }
+
+.vibe-writer-settings .vibe-hint {
+    display: block;
+    margin-top: var(--vibe-s1);
+    font-size: var(--vibe-fs-xs);
+    line-height: 1.55;
+    color: var(--vibe-em);
+    opacity: 0.85;
+}
+
+.vibe-writer-settings .inline-drawer-icon.up { transform: rotate(180deg); }
+
+/* 侧栏里的按钮组：压过酒馆 .menu_button 的 width:100% 默认值 */
+.vibe-writer-settings .vibe-btn-row .menu_button {
+    flex: 1 1 0;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 5px var(--vibe-s2) !important;
+    white-space: nowrap;
+}
+
+.vibe-writer-settings .vibe-inline-row .menu_button {
+    flex: none;
+    width: auto !important;
+    margin: 0 !important;
+}
+
+/* ──────────── §12 动效与无障碍 ──────────── */
+#vibe-modal :focus-visible,
+#vibe-modal-mobile :focus-visible,
+.vibe-writer-settings :focus-visible,
+#vibe-float-btn:focus-visible {
+    outline: 2px solid var(--vibe-accent);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #vibe-float-btn,
+    #vibe-modal *,
+    #vibe-modal-mobile *,
+    .vibe-writer-settings * {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+    #vibe-gen-btn.vibe-gen-loading,
+    #vibe-gen-btn-mobile.vibe-gen-loading { animation: none !important; }
 }

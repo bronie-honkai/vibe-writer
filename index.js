@@ -1,6 +1,9 @@
-// index.js - Vibe Writer v2.0.2 (Architecture Refactor + ST Preset Integration)
+// index.js - Vibe Writer v2.0.3 (Native Theme Styling + Collapsible Window)
 
 const extensionName = "vibe-writer";
+// 版本号只写在这一处（需与 manifest.json 保持一致）——
+// 以前散落在启动日志里的版本字符串一直停留在 v1.2.0，连着漏了四个版本。
+const extensionVersion = "2.0.3";
 let selectedRange = null;
 let selectedText = "";
 let targetMesId = null;
@@ -33,17 +36,17 @@ const parseRegexString = (regexStr) => {
 // 辅助函数：生成模态框高级设置项紧凑 HTML
 const getMoreSettingsHtml = (suffix) => {
     return `
-    <div class="vibe-writer-settings-compact" style="display:flex;flex-direction:column;gap:10px;font-size:0.9em;text-align:left;color:var(--smart-theme-body-color);">
+    <div class="vibe-writer-settings-compact">
         <!-- 全局配置导入/导出 -->
         <div class="setting_item">
-            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+            <div class="settings_label">
                 <i class="fa-solid fa-sliders"></i> 全局配置
             </div>
-            <div style="display:flex; gap:6px; width:100%;">
-                <div id="vibe_config_import${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 4px 0; font-size:0.85em; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; background:rgba(255,255,255,0.05);">
+            <div class="vibe-btn-row">
+                <div id="vibe_config_import${suffix}" class="menu_button">
                     <i class="fa-solid fa-file-import"></i> 导入配置
                 </div>
-                <div id="vibe_config_export${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 4px 0; font-size:0.85em; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; background:rgba(255,255,255,0.05);">
+                <div id="vibe_config_export${suffix}" class="menu_button">
                     <i class="fa-solid fa-file-export"></i> 导出配置
                 </div>
             </div>
@@ -51,18 +54,18 @@ const getMoreSettingsHtml = (suffix) => {
 
         <!-- 预设管理 -->
         <div class="setting_item">
-            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+            <div class="settings_label">
                 <i class="fa-solid fa-gears"></i> 预设管理
             </div>
-            <label class="checkbox_label" style="display:flex;align-items:center;gap:6px;margin-bottom:4px;cursor:pointer;">
+            <label class="checkbox_label vibe-check">
                 <input type="checkbox" id="vibe_use_st_preset${suffix}">
                 <span>启用酒馆预设进行改写</span>
             </label>
-            <div style="display:flex; gap:5px; align-items:center;">
-                <select id="vibe_st_preset_select${suffix}" class="text_pole" style="flex:1;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);" disabled>
+            <div class="vibe-inline-row">
+                <select id="vibe_st_preset_select${suffix}" class="text_pole" disabled>
                     <option value="">-- 请选择预设 --</option>
                 </select>
-                <div id="vibe_refresh_presets${suffix}" class="menu_button menu_button_icon" title="刷新预设列表" style="padding:4px 8px;border:1px solid var(--smart-theme-border-color);border-radius:4px;cursor:pointer;background:rgba(255,255,255,0.05);">
+                <div id="vibe_refresh_presets${suffix}" class="menu_button menu_button_icon vibe-icon-btn" title="刷新预设列表">
                     <i class="fa-solid fa-arrows-rotate"></i>
                 </div>
             </div>
@@ -70,75 +73,77 @@ const getMoreSettingsHtml = (suffix) => {
 
         <!-- 系统提示词 -->
         <div class="setting_item" id="vibe_sysprompt_section${suffix}">
-            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+            <div class="settings_label">
                 <i class="fa-solid fa-scroll"></i> 系统提示词
             </div>
-            <textarea id="vibe_system_prompt${suffix}" class="text_pole textarea_compact" rows="3" style="width:100%;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;resize:vertical;"></textarea>
+            <textarea id="vibe_system_prompt${suffix}" class="text_pole textarea_compact" rows="3"></textarea>
         </div>
 
         <!-- 输出正则过滤 -->
         <div class="setting_item">
-            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+            <div class="settings_label">
                 <i class="fa-solid fa-filter"></i> 输出正则过滤
             </div>
             <div id="vibe_regex_list_container${suffix}"></div>
-            <div id="vibe_add_regex_btn${suffix}" class="menu_button" style="margin-top:4px; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 4px 0; width:100%; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; font-size:0.85em; background:rgba(255,255,255,0.05);"><i class="fa-solid fa-plus"></i> 新建正则过滤</div>
+            <div class="vibe-btn-row">
+                <div id="vibe_add_regex_btn${suffix}" class="menu_button"><i class="fa-solid fa-plus"></i> 新建正则过滤</div>
+            </div>
         </div>
 
         <!-- 模型管理 -->
         <div class="setting_item" id="vibe_model_management_section${suffix}">
-            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+            <div class="settings_label">
                 <i class="fa-solid fa-microchip"></i> 模型管理
             </div>
 
             <!-- 模式切换开关 -->
-            <label class="checkbox_label" style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;">
+            <label class="checkbox_label vibe-check">
                 <input type="checkbox" id="vibe_sync_with_st_model${suffix}" checked>
                 <span>跟随酒馆主 API 模型</span>
             </label>
 
             <!-- Sync 模式 -->
             <div id="vibe_sync_model_section${suffix}">
-                <div style="display:flex; gap:5px; align-items:center;">
-                    <select id="vibe_st_model_select${suffix}" class="text_pole" style="flex:1;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);">
+                <div class="vibe-inline-row">
+                    <select id="vibe_st_model_select${suffix}" class="text_pole">
                         <option value="">—— 点击刷新加载模型列表 ——</option>
                     </select>
-                    <div id="vibe_refresh_models${suffix}" class="menu_button menu_button_icon" title="刷新模型列表" style="padding:4px 8px;border:1px solid var(--smart-theme-border-color);border-radius:4px;cursor:pointer;flex-shrink:0;background:rgba(255,255,255,0.05);">
+                    <div id="vibe_refresh_models${suffix}" class="menu_button menu_button_icon vibe-icon-btn" title="刷新模型列表">
                         <i class="fa-solid fa-arrows-rotate"></i>
                     </div>
                 </div>
             </div>
 
-            <!-- Custom 模式 -->
-            <div id="vibe_custom_api_section${suffix}" style="display:none; margin-top:6px;">
-                <div style="display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid rgba(255,200,100,0.3);border-radius:6px;background:rgba(255,180,50,0.05);">
-                    <div>
-                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">选择自定义配置</label>
-                        <select id="vibe_custom_config_select${suffix}" class="text_pole" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);">
+            <!-- Custom 模式（display 由 syncSettingsUI 的 .toggle() 控制，故保留 inline） -->
+            <div id="vibe_custom_api_section${suffix}" style="display:none;">
+                <div class="vibe-custom-api-box">
+                    <div class="vibe-field">
+                        <label class="vibe-field-cap">选择自定义配置</label>
+                        <select id="vibe_custom_config_select${suffix}" class="text_pole">
                             <option value="new">—— 新建自定义配置 ——</option>
                         </select>
                     </div>
-                    <div>
-                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">配置别名</label>
-                        <input type="text" id="vibe_custom_config_name${suffix}" class="text_pole" placeholder="例如：Gemini中转站" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    <div class="vibe-field">
+                        <label class="vibe-field-cap">配置别名</label>
+                        <input type="text" id="vibe_custom_config_name${suffix}" class="text_pole" placeholder="例如：Gemini中转站">
                     </div>
-                    <div>
-                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">API 地址</label>
-                        <input type="text" id="vibe_custom_api_url${suffix}" class="text_pole" placeholder="https://api.openai.com/v1" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    <div class="vibe-field">
+                        <label class="vibe-field-cap">API 地址</label>
+                        <input type="text" id="vibe_custom_api_url${suffix}" class="text_pole" placeholder="https://api.openai.com/v1">
                     </div>
-                    <div>
-                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">API Key</label>
-                        <input type="password" id="vibe_custom_api_key${suffix}" class="text_pole" placeholder="sk-..." style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    <div class="vibe-field">
+                        <label class="vibe-field-cap">API Key</label>
+                        <input type="password" id="vibe_custom_api_key${suffix}" class="text_pole" placeholder="sk-...">
                     </div>
-                    <div>
-                        <label style="font-size:0.8em;opacity:0.8;margin-bottom:2px;display:block;">模型名称</label>
-                        <input type="text" id="vibe_custom_model_name${suffix}" class="text_pole" placeholder="gpt-4o" style="width:100%;padding:2px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    <div class="vibe-field">
+                        <label class="vibe-field-cap">模型名称</label>
+                        <input type="text" id="vibe_custom_model_name${suffix}" class="text_pole" placeholder="gpt-4o">
                     </div>
-                    <div style="display:flex; gap:6px; margin-top:4px; width:100%;">
-                        <div id="vibe_save_custom_api${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:4px; padding:4px 0; border:1px solid var(--smart-theme-border-color); border-radius:4px; cursor:pointer; background:rgba(255,255,255,0.05);">
+                    <div class="vibe-btn-row">
+                        <div id="vibe_save_custom_api${suffix}" class="menu_button">
                             <i class="fa-solid fa-floppy-disk"></i> 保存配置
                         </div>
-                        <div id="vibe_delete_custom_api${suffix}" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:4px; padding:4px 0; border:1px solid rgba(255, 50, 50, 0.4); border-radius:4px; cursor:pointer; background-color: rgba(255, 50, 50, 0.1); color: #ff5555;">
+                        <div id="vibe_delete_custom_api${suffix}" class="menu_button vibe-btn-danger">
                             <i class="fa-solid fa-trash"></i> 删除配置
                         </div>
                     </div>
@@ -148,10 +153,10 @@ const getMoreSettingsHtml = (suffix) => {
 
         <!-- 二次确认 -->
         <div class="setting_item">
-            <div class="settings_label" style="font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+            <div class="settings_label">
                 <i class="fa-solid fa-shield-halved"></i> 操作保护
             </div>
-            <label class="checkbox_label" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <label class="checkbox_label vibe-check">
                 <input type="checkbox" id="vibe_confirm_before_apply${suffix}">
                 <span>开启二次确认（防止手滑误触"应用"）</span>
             </label>
@@ -323,7 +328,10 @@ const initVibeUI = () => {
     $("#vibe-float-btn, #vibe-modal, #vibe-modal-mobile, .vibe-overlay").remove();
 
     // 1. 悬浮触发按钮
-    const btn = $(`<div id="vibe-float-btn"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Vibe Edit</span></div>`);
+    // inline 的 display:none 是必需的：JS 用 .hide()/.show() 控制显隐，
+    // 若改由样式表隐藏，jQuery .show() 会写入 display:block，
+    // CSS 里的 flex 布局（图标与文字的居中、间距）就全部失效。
+    const btn = $(`<div id="vibe-float-btn" style="display:none;"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Vibe Edit</span></div>`);
     $("body").append(btn);
 
     // 2. 主模态框结构
@@ -349,51 +357,51 @@ const initVibeUI = () => {
             <!-- 内容区 -->
             <div class="vibe-content">
                 <!-- 顶层常驻信息：字数统计与设置开关 -->
-                <div class="vibe-infobar" style="display:flex;align-items:center;padding:0 4px 8px;font-size:0.9em;opacity:0.9;">
-                    <div style="flex:1;">
-                        已选: <strong id="vibe-selected-count">0</strong> | 
+                <div class="vibe-infobar">
+                    <div class="vibe-infobar-stats">
+                        已选: <strong id="vibe-selected-count">0</strong> |
                         输出: <strong id="vibe-output-count">0</strong>
                     </div>
-                    <div id="vibe-toggle-settings" style="cursor:pointer;padding:4px 8px;border-radius:4px;background:rgba(255,255,255,0.05);" title="调整字数参数">
+                    <div id="vibe-toggle-settings" class="vibe-infobar-toggle" title="调整字数参数">
                         <i class="fa-solid fa-gear"></i> 参数
                     </div>
                 </div>
 
-                <!-- 可折叠设置面板 -->
-                <div id="vibe-settings-drawer" style="display:none;padding:10px;margin-bottom:10px;border-radius:8px;background:rgba(0,0,0,0.15);border:1px solid rgba(255,255,255,0.1);">
-                    <div class="vibe-compact-controls" style="display:flex;flex-direction:column;gap:10px;">
-                        <div style="display:flex;align-items:center;gap:10px;">
-                            <label style="width:50px;">参考:</label>
-                            <input type="number" id="vibe-ctx-number" value="1000" style="flex:1;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                <!-- 可折叠设置面板（display 由 slideToggle 控制，故保留 inline） -->
+                <div id="vibe-settings-drawer" class="vibe-drawer" style="display:none;">
+                    <div class="vibe-compact-controls">
+                        <div class="vibe-field-row">
+                            <label class="vibe-field-label" for="vibe-ctx-number">参考:</label>
+                            <input type="number" id="vibe-ctx-number" value="1000">
                         </div>
-                        <div style="display:flex;align-items:center;gap:10px;">
-                            <label style="width:50px;">下限:</label>
-                            <input type="number" id="vibe-out-min" value="0" style="flex:1;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                        <div class="vibe-field-row">
+                            <label class="vibe-field-label" for="vibe-out-min">下限:</label>
+                            <input type="number" id="vibe-out-min" value="0">
                         </div>
-                        <div style="display:flex;align-items:center;gap:10px;">
-                            <label style="width:50px;">上限:</label>
-                            <input type="number" id="vibe-out-max" value="0" style="flex:1;padding:4px;border-radius:4px;border:1px solid var(--smart-theme-border-color);background:transparent;color:var(--smart-theme-body-color);">
+                        <div class="vibe-field-row">
+                            <label class="vibe-field-label" for="vibe-out-max">上限:</label>
+                            <input type="number" id="vibe-out-max" value="0">
                         </div>
                         <!-- 展开更多设置项 -->
-                        <div class="vibe-toggle-more-settings" style="cursor:pointer;padding:6px;margin-top:6px;border-radius:4px;background:rgba(255,255,255,0.05);text-align:center;font-size:0.85em;border:1px solid rgba(255,255,255,0.1);">
+                        <div class="vibe-toggle-more-settings">
                             <i class="fa-solid fa-chevron-down"></i> 展开更多设置项
                         </div>
-                        <div class="vibe-more-settings-container" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.15);"></div>
+                        <div class="vibe-more-settings-container" style="display:none;"></div>
                     </div>
                 </div>
 
                 <div class="vibe-original-box" id="vibe-preview-text">...</div>
                 <!-- 选区边界微调控件 -->
-                <div class="vibe-boundary-adjust-bar" style="display:flex; justify-content:space-between; align-items:center; margin: 6px 0; font-size: 0.85em; opacity: 0.9;">
-                    <div style="display:flex; align-items:center; gap:4px;">
-                        <span style="opacity:0.7;">左边界:</span>
-                        <button class="vibe-adjust-btn vibe-adjust-left-dec" title="向左扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
-                        <button class="vibe-adjust-btn vibe-adjust-left-inc" title="向右缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                <div class="vibe-boundary-adjust-bar">
+                    <div class="vibe-boundary-group">
+                        <span class="vibe-boundary-label">左边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-left-dec" title="向左扩大选区">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-left-inc" title="向右缩小选区">[ ▷ ]</button>
                     </div>
-                    <div style="display:flex; align-items:center; gap:4px;">
-                        <span style="opacity:0.7;">右边界:</span>
-                        <button class="vibe-adjust-btn vibe-adjust-right-dec" title="向左缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
-                        <button class="vibe-adjust-btn vibe-adjust-right-inc" title="向右扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                    <div class="vibe-boundary-group">
+                        <span class="vibe-boundary-label">右边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-right-dec" title="向左缩小选区">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-right-inc" title="向右扩大选区">[ ▷ ]</button>
                     </div>
                 </div>
 
@@ -424,41 +432,42 @@ const initVibeUI = () => {
                 <button class="vibe-close-btn" id="vibe-close-mobile">×</button>
             </div>
             <div class="vibe-content">
-                <div class="vibe-infobar" style="display:flex;align-items:center;padding-bottom:8px;font-size:0.9em;opacity:0.9;">
-                    <div style="flex:1;">
-                        已选: <strong id="vibe-selected-count-mobile">0</strong> | 
+                <div class="vibe-infobar">
+                    <div class="vibe-infobar-stats">
+                        已选: <strong id="vibe-selected-count-mobile">0</strong> |
                         输出: <strong id="vibe-output-count-mobile">0</strong>
                     </div>
-                    <div id="vibe-toggle-settings-mobile" style="cursor:pointer;padding:4px 8px;border-radius:4px;background:rgba(255,255,255,0.05);">
+                    <div id="vibe-toggle-settings-mobile" class="vibe-infobar-toggle" title="调整字数参数">
                         <i class="fa-solid fa-gear"></i>
                     </div>
                 </div>
 
-                <div id="vibe-settings-drawer-mobile" style="display:none;padding:8px;margin-bottom:8px;border-radius:6px;background:rgba(0,0,0,0.15);border:1px solid rgba(255,255,255,0.1);">
-                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:0.85em;">
-                        <div>参考: <input type="number" id="vibe-ctx-number-mobile" value="1000" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
-                        <div>下限: <input type="number" id="vibe-out-min-mobile" value="0" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
-                        <div>上限: <input type="number" id="vibe-out-max-mobile" value="0" style="width:100%;background:transparent;border:1px solid var(--smart-theme-border-color);color:var(--smart-theme-body-color);border-radius:4px;padding:2px;"></div>
+                <!-- display 由 slideToggle 控制，故保留 inline -->
+                <div id="vibe-settings-drawer-mobile" class="vibe-drawer" style="display:none;">
+                    <div class="vibe-mobile-grid">
+                        <div><label for="vibe-ctx-number-mobile">参考:</label><input type="number" id="vibe-ctx-number-mobile" value="1000"></div>
+                        <div><label for="vibe-out-min-mobile">下限:</label><input type="number" id="vibe-out-min-mobile" value="0"></div>
+                        <div><label for="vibe-out-max-mobile">上限:</label><input type="number" id="vibe-out-max-mobile" value="0"></div>
                     </div>
                     <!-- 展开更多设置项 -->
-                    <div class="vibe-toggle-more-settings" style="cursor:pointer;padding:6px;margin-top:6px;border-radius:4px;background:rgba(255,255,255,0.05);text-align:center;font-size:0.85em;border:1px solid rgba(255,255,255,0.1);">
+                    <div class="vibe-toggle-more-settings">
                         <i class="fa-solid fa-chevron-down"></i> 展开更多设置项
                     </div>
-                    <div class="vibe-more-settings-container" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.15);"></div>
+                    <div class="vibe-more-settings-container" style="display:none;"></div>
                 </div>
 
                 <div class="vibe-original-box" id="vibe-preview-text-mobile">...</div>
                 <!-- 选区边界微调控件 -->
-                <div class="vibe-boundary-adjust-bar" style="display:flex; justify-content:space-between; align-items:center; margin: 6px 0; font-size: 0.85em; opacity: 0.9;">
-                    <div style="display:flex; align-items:center; gap:4px;">
-                        <span style="opacity:0.7;">左边界:</span>
-                        <button class="vibe-adjust-btn vibe-adjust-left-dec" title="向左扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
-                        <button class="vibe-adjust-btn vibe-adjust-left-inc" title="向右缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                <div class="vibe-boundary-adjust-bar">
+                    <div class="vibe-boundary-group">
+                        <span class="vibe-boundary-label">左边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-left-dec" title="向左扩大选区">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-left-inc" title="向右缩小选区">[ ▷ ]</button>
                     </div>
-                    <div style="display:flex; align-items:center; gap:4px;">
-                        <span style="opacity:0.7;">右边界:</span>
-                        <button class="vibe-adjust-btn vibe-adjust-right-dec" title="向左缩小选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ◁ ]</button>
-                        <button class="vibe-adjust-btn vibe-adjust-right-inc" title="向右扩大选区" style="padding: 2px 8px; border-radius:4px; border:1px solid var(--smart-theme-border-color); background:rgba(255,255,255,0.05); color:var(--smart-theme-body-color); cursor:pointer;">[ ▷ ]</button>
+                    <div class="vibe-boundary-group">
+                        <span class="vibe-boundary-label">右边界:</span>
+                        <button class="vibe-adjust-btn vibe-adjust-right-dec" title="向左缩小选区">[ ◁ ]</button>
+                        <button class="vibe-adjust-btn vibe-adjust-right-inc" title="向右扩大选区">[ ▷ ]</button>
                     </div>
                 </div>
 
@@ -486,7 +495,7 @@ const initVibeUI = () => {
     $("#vibe-modal-mobile").find(".vibe-more-settings-container").html(getMoreSettingsHtml("_modal_mobile"));
 
     bindInteractions(btn, modal);
-    console.log("[Vibe Writer] v1.2.0 Loaded: TavernHelper API + Full-area Drag");
+    console.log(`[Vibe Writer] v${extensionVersion} Loaded: TavernHelper API + Full-area Drag`);
 };
 
 // ================= 交互逻辑 (拖拽 / 缩放 / 点击) =================
@@ -1128,9 +1137,11 @@ const bindInteractions = (btn, modal) => {
             newHeight = cornerResizeState.initialHeight + dy;
         }
 
-        // 最小尺寸约束
-        newWidth = Math.max(300, newWidth);
-        newHeight = Math.max(200, newHeight);
+        // 最小尺寸约束。
+        // 高度下限只保留「一条标题栏」的空间：更矮时由 style.css 的 @container
+        // 断点渐进折叠（正文区 → 操作栏依次让位），不会出现内容被挤烂的中间态。
+        newWidth = Math.max(280, newWidth);
+        newHeight = Math.max(42, newHeight);   // 42 ≈ 一条标题栏的高度
 
         // 边界约束：确保标题栏在视口内
         const viewportW = window.innerWidth;
@@ -2101,11 +2112,11 @@ const initExtensionSettings = async () => {
                     <div class="settings_label">
                         <i class="fa-solid fa-sliders"></i> 全局配置
                     </div>
-                    <div style="display:flex; gap:8px; width:100%;">
-                        <div id="vibe_config_import" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 5px 0;">
+                    <div class="vibe-btn-row">
+                        <div id="vibe_config_import" class="menu_button">
                             <i class="fa-solid fa-file-import"></i> 导入配置
                         </div>
-                        <div id="vibe_config_export" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 5px 0;">
+                        <div id="vibe_config_export" class="menu_button">
                             <i class="fa-solid fa-file-export"></i> 导出配置
                         </div>
                     </div>
@@ -2116,15 +2127,15 @@ const initExtensionSettings = async () => {
                     <div class="settings_label">
                         <i class="fa-solid fa-gears"></i> 预设管理
                     </div>
-                    <label class="checkbox_label" style="margin-bottom:6px;">
+                    <label class="checkbox_label vibe-check">
                         <input type="checkbox" id="vibe_use_st_preset">
                         <span>启用酒馆预设进行改写</span>
                     </label>
-                    <div style="display:flex; gap:5px; align-items:center;">
-                        <select id="vibe_st_preset_select" class="text_pole" style="flex:1;" disabled>
+                    <div class="vibe-inline-row">
+                        <select id="vibe_st_preset_select" class="text_pole" disabled>
                             <option value="">-- 请选择预设 --</option>
                         </select>
-                        <div id="vibe_refresh_presets" class="menu_button menu_button_icon" title="刷新预设列表">
+                        <div id="vibe_refresh_presets" class="menu_button menu_button_icon vibe-icon-btn" title="刷新预设列表">
                             <i class="fa-solid fa-arrows-rotate"></i>
                         </div>
                     </div>
@@ -2144,9 +2155,11 @@ const initExtensionSettings = async () => {
                     <div class="settings_label">
                         <i class="fa-solid fa-filter"></i> 输出正则过滤
                     </div>
-                    <small class="vibe-hint" style="display:block;margin-bottom:6px;">对生成结果按顺序执行所有已启用的正则替换，可用于剥离 &lt;think&gt; 思维链等内容</small>
+                    <small class="vibe-hint">对生成结果按顺序执行所有已启用的正则替换，可用于剥离 &lt;think&gt; 思维链等内容</small>
                     <div id="vibe_regex_list_container"></div>
-                    <div id="vibe_add_regex_btn" class="menu_button" style="margin-top:6px; display:flex; justify-content:center; align-items:center; gap:5px; white-space:nowrap; padding: 5px 0; width:100% !important;"><i class="fa-solid fa-plus"></i> 新建正则过滤</div>
+                    <div class="vibe-btn-row">
+                        <div id="vibe_add_regex_btn" class="menu_button"><i class="fa-solid fa-plus"></i> 新建正则过滤</div>
+                    </div>
                 </div>
 
                 <!-- 模型管理 -->
@@ -2156,18 +2169,18 @@ const initExtensionSettings = async () => {
                     </div>
 
                     <!-- 模式切换开关 -->
-                    <label class="checkbox_label" style="margin-bottom:10px;">
+                    <label class="checkbox_label vibe-check">
                         <input type="checkbox" id="vibe_sync_with_st_model" checked>
                         <span>跟随酒馆主 API 模型</span>
                     </label>
 
                     <!-- Sync 模式：刷新主 API 模型列表 -->
                     <div id="vibe_sync_model_section">
-                        <div style="display:flex; gap:5px; align-items:center; margin-bottom:4px;">
-                            <select id="vibe_st_model_select" class="text_pole" style="flex:1;">
+                        <div class="vibe-inline-row">
+                            <select id="vibe_st_model_select" class="text_pole">
                                 <option value="">—— 点击刷新加载模型列表 ——</option>
                             </select>
-                            <div id="vibe_refresh_models" class="menu_button menu_button_icon" title="刷新模型列表" style="flex-shrink:0;">
+                            <div id="vibe_refresh_models" class="menu_button menu_button_icon vibe-icon-btn" title="刷新模型列表">
                                 <i class="fa-solid fa-arrows-rotate"></i>
                             </div>
                         </div>
@@ -2175,58 +2188,55 @@ const initExtensionSettings = async () => {
                     </div>
 
                     <!-- Custom 模式：自定义输入表单 -->
-                    <div id="vibe_custom_api_section" style="display:none; margin-top:8px;">
-                        <div style="display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid rgba(255,200,100,0.3);border-radius:8px;background:rgba(255,180,50,0.05);">
-                            <div>
-                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                    <!-- display 由 syncSettingsUI 的 .toggle() 控制，故保留 inline -->
+                    <div id="vibe_custom_api_section" style="display:none;">
+                        <div class="vibe-custom-api-box">
+                            <div class="vibe-field">
+                                <label class="vibe-field-cap" for="vibe_custom_config_select">
                                     <i class="fa-solid fa-list"></i> 选择自定义配置
                                 </label>
-                                <select id="vibe_custom_config_select" class="text_pole" style="width:100%;">
+                                <select id="vibe_custom_config_select" class="text_pole">
                                     <option value="new">—— 新建自定义配置 ——</option>
                                 </select>
                             </div>
-                            <div>
-                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                            <div class="vibe-field">
+                                <label class="vibe-field-cap" for="vibe_custom_config_name">
                                     <i class="fa-solid fa-signature"></i> 配置别名
                                 </label>
                                 <input type="text" id="vibe_custom_config_name" class="text_pole"
-                                    placeholder="例如：Gemini中转站"
-                                    style="width:100%;">
+                                    placeholder="例如：Gemini中转站">
                             </div>
-                            <div>
-                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                            <div class="vibe-field">
+                                <label class="vibe-field-cap" for="vibe_custom_api_url">
                                     <i class="fa-solid fa-globe"></i> API 地址
                                 </label>
                                 <input type="text" id="vibe_custom_api_url" class="text_pole"
-                                    placeholder="https://api.openai.com/v1"
-                                    style="width:100%;">
+                                    placeholder="https://api.openai.com/v1">
                             </div>
-                            <div>
-                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                            <div class="vibe-field">
+                                <label class="vibe-field-cap" for="vibe_custom_api_key">
                                     <i class="fa-solid fa-key"></i> API Key
                                 </label>
                                 <input type="password" id="vibe_custom_api_key" class="text_pole"
-                                    placeholder="sk-..."
-                                    style="width:100%;">
+                                    placeholder="sk-...">
                             </div>
-                            <div>
-                                <label style="font-size:0.85em;opacity:0.8;margin-bottom:3px;display:block;">
+                            <div class="vibe-field">
+                                <label class="vibe-field-cap" for="vibe_custom_model_name">
                                     <i class="fa-solid fa-robot"></i> 模型名称
                                 </label>
                                 <input type="text" id="vibe_custom_model_name" class="text_pole"
-                                    placeholder="gpt-4o"
-                                    style="width:100%;">
+                                    placeholder="gpt-4o">
                             </div>
-                            <div style="display:flex; gap:8px; margin-top:4px; width:100%;">
-                                <div id="vibe_save_custom_api" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:6px; padding:6px 0; width:100% !important;">
+                            <div class="vibe-btn-row">
+                                <div id="vibe_save_custom_api" class="menu_button">
                                     <i class="fa-solid fa-floppy-disk"></i> 保存配置
                                 </div>
-                                <div id="vibe_delete_custom_api" class="menu_button" style="flex:1; display:flex; justify-content:center; align-items:center; gap:6px; padding:6px 0; width:100% !important; background-color: rgba(255, 50, 50, 0.2); border-color: rgba(255, 50, 50, 0.4);">
+                                <div id="vibe_delete_custom_api" class="menu_button vibe-btn-danger">
                                     <i class="fa-solid fa-trash"></i> 删除配置
                                 </div>
                             </div>
                         </div>
-                        <small class="vibe-hint" style="margin-top:4px;display:block;">自定义 API 将直接绕过酒馆内置通道，使用 OpenAI 兼容格式发起请求</small>
+                        <small class="vibe-hint">自定义 API 将直接绕过酒馆内置通道，使用 OpenAI 兼容格式发起请求</small>
                     </div>
                 </div>
 
@@ -2235,7 +2245,7 @@ const initExtensionSettings = async () => {
                     <div class="settings_label">
                         <i class="fa-solid fa-shield-halved"></i> 操作保护
                     </div>
-                    <label class="checkbox_label">
+                    <label class="checkbox_label vibe-check">
                         <input type="checkbox" id="vibe_confirm_before_apply">
                         <span>开启二次确认（防止手滑误触"应用"）</span>
                     </label>
@@ -2317,24 +2327,24 @@ const renderVibeRegexList = () => {
         }
         vibeSettings.custom_regexes.forEach((rule, index) => {
             const itemHtml = `
-                <div class="vibe-regex-item" style="display:flex;flex-direction:column;gap:4px;padding:8px;margin-bottom:6px;border:1px solid var(--smart-theme-border-color);border-radius:6px;text-align:left;">
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <label class="checkbox_label" style="font-weight:normal;flex-shrink:0;display:flex;align-items:center;gap:4px;cursor:pointer;">
+                <div class="vibe-regex-item">
+                    <div class="vibe-regex-head">
+                        <label class="checkbox_label vibe-check">
                             <input type="checkbox" class="vibe-regex-enable" data-index="${index}" ${rule.enabled ? 'checked' : ''}>
-                            <span style="font-size:0.85em;">启用</span>
+                            <span>启用</span>
                         </label>
-                        <span style="font-size:0.8em;opacity:0.5;">#${index + 1}</span>
-                        <div class="menu_button menu_button_icon vibe-regex-delete" data-index="${index}" title="删除此规则" style="margin-left:auto;flex-shrink:0;cursor:pointer;padding:2px 6px;border:1px solid var(--smart-theme-border-color);border-radius:4px;background:rgba(255,255,255,0.05);">
+                        <span class="vibe-regex-no">#${index + 1}</span>
+                        <div class="menu_button menu_button_icon vibe-regex-delete" data-index="${index}" title="删除此规则">
                             <i class="fa-solid fa-trash"></i>
                         </div>
                     </div>
-                    <div>
-                        <label style="font-size:0.85em;opacity:0.7;display:block;margin-bottom:2px;">正则表达式 (含 /pattern/flags)</label>
-                        <input type="text" class="text_pole vibe-regex-pattern" data-index="${index}" value="${rule.pattern ? rule.pattern.replace(/"/g, '&quot;') : ''}" placeholder="/<think>[\\s\\S]*?<\\/think>\\n*/gi" style="width:100%;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    <div class="vibe-regex-field">
+                        <label>正则表达式 (含 /pattern/flags)</label>
+                        <input type="text" class="text_pole vibe-regex-pattern" data-index="${index}" value="${rule.pattern ? rule.pattern.replace(/"/g, '&quot;') : ''}" placeholder="/<think>[\\s\\S]*?<\\/think>\\n*/gi">
                     </div>
-                    <div>
-                        <label style="font-size:0.85em;opacity:0.7;display:block;margin-bottom:2px;">替换为</label>
-                        <input type="text" class="text_pole vibe-regex-replacement" data-index="${index}" value="${rule.replacement ? rule.replacement.replace(/"/g, '&quot;') : ''}" placeholder="留空表示删除匹配内容" style="width:100%;padding:4px;border-radius:4px;background:rgba(0,0,0,0.2);color:var(--smart-theme-body-color);border:1px solid var(--smart-theme-border-color);box-sizing:border-box;">
+                    <div class="vibe-regex-field">
+                        <label>替换为</label>
+                        <input type="text" class="text_pole vibe-regex-replacement" data-index="${index}" value="${rule.replacement ? rule.replacement.replace(/"/g, '&quot;') : ''}" placeholder="留空表示删除匹配内容">
                     </div>
                 </div>
             `;

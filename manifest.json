@@ -2,7 +2,7 @@
     "display_name": "Vibe Writer",
     "requires": [],
     "loading_order": 100,
-    "version": "2.0.2",
+    "version": "2.0.3",
     "author": "bronie-honkai",
     "description": "Cursor-like vibe coding for RP. Rewrite selected text segments instantly.",
     "js": "index.js",

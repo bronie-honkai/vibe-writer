@@ -1,7 +1,41 @@
-# Vibe Writer v2.0.2
+# Vibe Writer v2.0.3
 
-[![Version](https://img.shields.io/badge/version-2.0.2-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-2.0.3-blue.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-green.svg)]()
+
+## 📝 2.0.3 更新简讯`2026/7/26`
+
+本次是一次**纯样式与窗口几何**的整顿，不改动任何生成 / 替换 / 设置逻辑。核心是把插件真正接上酒馆的主题体系，并让悬浮窗可以一路折成一条标题栏。
+
+### 🎨 样式系统重写：接上酒馆原生主题
+
+- **修正 88 处失效的 CSS 变量名**：此前全部写作 `--smart-theme-*`（如 `--smart-theme-body-color`），而酒馆定义的是 PascalCase 的 `--SmartThemeBodyColor` —— 小写连字符形式在 SillyTavern 里**从未存在**。其中 58 处没有写 fallback，解析失败后 `border-color` 会退化成 `currentColor`，边框一直是按文字颜色渲染的。现在颜色、模糊强度、字号全部取自 `--SmartThemeQuoteColor` / `--SmartThemeBorderColor` / `--SmartThemeBlurTintColor` / `--SmartThemeBlurStrength` / `--mainFontSize`，真正跟随用户主题与字体缩放。
+- **移除硬编码配色**：生成/应用按钮不再是固定的 Material 蓝绿，改用主题强调色做主次区分；「生成中」的黄色发光呼吸换成一圈安静的扩散 pulse。选区微调的绿=扩大 / 红=缩小是有效信息，保留语义但改由 `color-mix` 派生。
+- **内联样式 119 处 → 8 处**：JS 模板里的装饰性 `style="..."` 全部归入 CSS 类；剩下 8 处均为 jQuery（`slideToggle` / `.toggle()` / `.show()`）需要运行时读写的 `display`，每处都注明了原因。`!important` 从 58 个降到 22 个。
+- **侧栏设置面板保持克制**：沿用酒馆原生的 `inline-drawer` / `setting_item` / `settings_label` / `text_pole` / `menu_button`，只补间距与层次。
+- 补充 `:focus-visible` 统一焦点环与 `prefers-reduced-motion` 支持。
+
+### 🐞 修复两个一直存在的显示 Bug
+
+- **四角缩放有三个角是坏的**：`setupCornerResize` 里 `tl` / `tr` / `bl` / `br` 四个角的缩放逻辑本来是齐全的，但 CSS 只给 `.vibe-resize-br` 写了定位，另外三个 `position:absolute` 却没有偏移量，全部堆叠在左上角 —— 三个角拖不动，还挡住了左上角的点击。现已补齐定位与对应的 `cursor`。
+- **悬浮按钮的 flex 布局从未生效**：`#vibe-float-btn` 原先靠样式表 `display:none` 隐藏，而 jQuery 的 `.show()` 遇到「被样式表隐藏」的元素会查表写入 `display:block`，导致 `align-items` 与 `gap` 全部失效，图标和文字从来没有正确对齐。改为在创建时以 inline 属性隐藏、CSS 中声明 `display:flex`，`.show()` 便只是移除 inline 值并回落到 flex。
+
+### 📐 悬浮窗可折叠成一条
+
+- **最小高度 200px → 42px**：此前的下限写在 `onCornerResize` 的 `Math.max(200, newHeight)` 里。
+- **移除硬撑高度的 `min-height`**：输入框改用 `height` 表达舒适高度、`min-height: 0` 允许收缩、由 flex 分配空间。此前的 `min-height` 会在窗口变矮时撑住尺寸，把内容区挤成一条带滚动条的窄缝。
+- **按窗口高度渐进折叠**（`@container`，酒馆自身样式表亦在使用）：
+  - `≤ 300px` — 原文预览与边界微调条让位，保住两个输入框
+  - `≤ 160px` — 正文区整体收起，只留标题栏 + 生成/应用
+  - `≤ 104px` — 操作栏一并收起，**折成一条标题栏**
+
+  门槛值按实测窗框高度取定（标题栏约 41px、操作栏约 50px，大字号下约 57px），确保总在被裁切**之前**干净收起，不出现挤变形的中间态。折起后内容仅为 `display:none`，展开即恢复，不丢值。
+- 窗口尺寸与居中从 `@media` 提到基础规则并做视口钳制（`min(520px, 100vw - 24px)`）：`container-type: size` 会忽略内容计算自身尺寸，若窄窗口下取不到确定宽高会塌成 0×0。
+- 标题栏统一压薄（padding 12px → 6px），并给标题加 `nowrap` + 省略号 —— 标题一换行标题栏就变高，折叠断点会随之失准。
+
+### 🧹 其他
+
+- 启动日志里的版本号此前一直停在 `v1.2.0`（连漏四个版本），现改为引用单一的 `extensionVersion` 常量。
 
 ## 📝 2.0.2 更新简讯`2026/7/13`
 
@@ -194,7 +228,17 @@ A: 预设模型通常会自动输出思维过程。我们通过“正则过滤�
 
 ## 📜 更新日志
 
-- **v2.0.1 (当前版本)**
+- **v2.0.3 (当前版本)**
+  - 样式系统重写：接上酒馆原生主题变量，修正 88 处失效的 `--smart-theme-*` 变量名（正确写法为 `--SmartTheme*`）。
+  - 修复四角缩放：`tl`/`tr`/`bl` 三个手柄此前 CSS 缺少定位、堆叠在左上角而无法拖动。
+  - 修复悬浮按钮 flex 布局失效（jQuery `.show()` 写入 `display:block` 覆盖了 flex）。
+  - 悬浮窗最小高度 200px → 42px，并支持按高度渐进折叠成一条标题栏。
+  - 内联样式 119 → 8 处，`!important` 58 → 22 个。
+
+- **v2.0.2**
+  - 修复操作保护（二次确认）设置项漏掉 `syncSettingsUI()` 状态同步、且被排除在可折叠面板容器之外的问题。
+
+- **v2.0.1**
   - 防重复点击：在 PC/Mobile 按钮的点击事件和生成逻辑入口增加 isGenerating 的双重拦截保护。
   - 加载视觉状态：生成时自动缓存并替换生成按钮文案为“加载中”与 Spinner 旋转动画，生成结束后在 `finally` 块中自动安全复位。
 
